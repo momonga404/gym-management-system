@@ -1,35 +1,78 @@
-# Titan Gym Management System (Front-Desk Station)
+# Xtreme Gym Management System
 
-A lightweight, zero-maintenance local web application designed for a single receptionist on a front-desk laptop to handle member check-in, subscription tracking, and gym class timetables with zero operational friction.
+Xtreme Gym is a local front-desk application for member check-in, subscription tracking, attendance, and class scheduling. It is designed for a single gym workstation and stores operational data in a local SQLite database.
 
-## Highlights
-- **Zero External Dependencies**: Powered by Node.js 24's native `node:sqlite` (`DatabaseSync`) and native `node:http`. No `npm install` or `node_modules` required.
-- **⚡ Fast Check-In Station**: Live search with hotkey (`/`), one-key Enter check-in, and Web Audio API audio feedback.
-- **Strict Subscription Status Logic**: Real-time enforcement for active, expiring soon, expired, unpaid, or no-plan members with receptionist override capabilities.
-- **📅 Class Timetable**: Full Mon–Sun schedule with trainer, room, and capacity tracking.
-- **⚠️ Renewal Alerts**: Proactive 7-day expiration watchlist and expired member tracking.
-- **1-Click Launch**: Double-click `start.bat` on Windows to start the server and open the browser.
+## Features
 
-## Quick Start
+- Fast member search and check-in workflow
+- Subscription status tracking for active, expiring, expired, unpaid, and no-plan members
+- Receptionist override logging for exceptional check-ins
+- Weekly class timetable with instructor, room, and capacity details
+- Dashboard metrics and renewal alerts
+- Local SQLite persistence with no external services
 
-### 1. Requirements
-- Node.js v22.5.0+ or Node.js v24+ (uses native `node:sqlite`).
+## Requirements
 
-### 2. Launch
-- **Windows (1-Click)**: Double-click `start.bat`.
-- **Terminal**:
-  ```bash
-  node server.js
-  ```
-  Open `http://localhost:3000` in your web browser.
+- Node.js 22.5.0 or newer
 
-### 3. Seed Sample Data (Optional)
-To populate the database with realistic sample members, subscriptions, and classes:
-```bash
-node seed.js
+The application uses Node.js native `node:sqlite` and `node:http`, so no runtime npm dependencies are required.
+
+## Run the Application
+
+From the project directory:
+
+```powershell
+npm start
 ```
 
-### 4. Run Automated Tests
-```bash
-node test_system.js
+Open [http://localhost:3000](http://localhost:3000) in a browser. To use another port:
+
+```powershell
+$env:PORT = "3001"
+npm start
 ```
+
+On Windows, `start.bat` can also launch the server and open the application.
+
+## Seed Sample Data
+
+Populate the local database with sample members, subscriptions, classes, and attendance records:
+
+```powershell
+npm run seed
+```
+
+The generated `*.db` and SQLite journal files are ignored by Git.
+
+## Test
+
+Run the comprehensive system test suite:
+
+```powershell
+npm test
+```
+
+The tests start an isolated server on port `3999`, exercise the API, and verify static asset serving.
+
+## API Health Check
+
+When the server is running, use this endpoint to confirm it is available:
+
+```text
+GET /api/health
+```
+
+## Project Structure
+
+```text
+server.js          HTTP server and API routes
+db.js              SQLite schema and database connection
+seed.js            Sample data generator
+public/            Browser client assets
+start.bat          Windows launcher
+test_system.js     End-to-end system tests
+```
+
+## Data and Git
+
+Runtime databases, SQLite journal files, logs, environment files, and temporary files are excluded by `.gitignore`. Do not commit local member or attendance data.
