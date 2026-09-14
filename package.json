@@ -1,0 +1,16 @@
+{
+  "name": "gym-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Xtreme Gym front desk management system",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "seed": "node seed.js",
+    "test": "node test_system.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

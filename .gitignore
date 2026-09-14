@@ -1,0 +1,17 @@
+# SQLite database files (never commit runtime databases or lock files)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Node dependencies & logs
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment & OS files
+.env
+.env.local
+.DS_Store
+Thumbs.db

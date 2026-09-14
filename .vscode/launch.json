@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Start Gym Server (F5)",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/server.js",
+      "console": "integratedTerminal",
+      "restart": true
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Run Test Suite",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/test_system.js",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Seed Database",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/seed.js",
+      "console": "integratedTerminal"
+    }
+  ]
+}
