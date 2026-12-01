@@ -3,12 +3,61 @@
   "version": "1.0.0",
   "private": true,
   "description": "Xtreme Gym front desk management system",
-  "main": "server.js",
+  "main": "electron.js",
   "scripts": {
     "start": "node server.js",
+    "build:static": "node scripts/copy-gsap.js",
+    "desktop": "electron .",
+    "dist": "electron-builder --win",
+    "dist:portable": "electron-builder --win portable",
     "dev": "node server.js",
     "seed": "node seed.js",
     "test": "node test_system.js"
+  },
+  "dependencies": {
+    "gsap": "^3.15.0",
+    "serverless-http": "^4.0.0"
+  },
+  "devDependencies": {
+    "electron": "^38.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.gymnast.frontdesk",
+    "productName": "Gymnast Front Desk",
+    "asar": true,
+    "files": [
+      "electron.js",
+      "server.js",
+      "db.js",
+      "public/**/*",
+      "node_modules/gsap/**/*",
+      "node_modules/serverless-http/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "Gymnast-Front-Desk-${version}.${ext}",
+      "signAndEditExecutable": true,
+      "certificateFile": "${env.WIN_CERT_PATH}",
+      "certificatePassword": "${env.WIN_CERT_PASSWORD}",
+      "certificateSubjectName": "${env.WIN_CERT_SUBJECT}",
+      "timeStampServer": "http://timestamp.digicert.com"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Gymnast Front Desk"
+    }
   },
   "engines": {
     "node": ">=22.5.0"

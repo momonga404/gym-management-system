@@ -16,6 +16,7 @@ yarn-error.log*
 *.temp
 tmp/
 temp/
+release/
 
 # Environment & OS files
 .env

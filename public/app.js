@@ -3,22 +3,42 @@
  * Zero external libraries, ultra-responsive, front-desk optimized.
  */
 
+const apiBaseUrl = window.location.protocol === 'file:' || window.location.port === '8000'
+  ? 'http://localhost:3000'
+  : '';
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  if (typeof input === 'string' && input.startsWith('/api/')) {
+    return nativeFetch(`${apiBaseUrl}${input}`, init);
+  }
+  return nativeFetch(input, init);
+};
+
 class GymApp {
   constructor() {
-    this.currentTab = 'checkin';
+    this.currentTab = 'overview';
     this.currentMemberFilter = 'all';
     this.currentClassDayFilter = '';
     this.searchDebounceTimer = null;
     this.selectedMember = null;
     this.activeMemberDetailId = null;
     this.audioCtx = null;
+    this.gymSettings = null;
+    this.activeAlertData = null;
+    this.pendingGymLogo = null;
+    this.financeChartPeriod = 'daily';
+    this.financeChartType = 'bar';
   }
 
   // --- INITIALIZATION ---
-  init() {
+  async init() {
     this.initClock();
     this.initKeyboardShortcuts();
     this.initSearchInput();
+    this.initAlertTextarea();
+    this.initFinancePaymentModal();
+    this.initFinanceChartControls();
+    await this.loadGymSettings();
     this.loadDashboardStats();
     this.loadTodayAttendance();
     this.loadClasses();
@@ -30,8 +50,63 @@ class GymApp {
       this.loadDashboardStats();
       if (this.currentTab === 'checkin') {
         this.loadTodayAttendance();
+      } else if (this.currentTab === 'activity') {
+        this.loadActivity();
+      } else if (this.currentTab === 'finance') {
+        this.loadFinance();
       }
     }, 60000);
+  }
+
+  initAlertTextarea() {
+    const area = document.getElementById('alertMessageTextarea');
+    const count = document.getElementById('alertCharCount');
+    if (area && count) {
+      area.addEventListener('input', () => {
+        count.textContent = `${area.value.length} characters`;
+      });
+    }
+  }
+
+  initFinancePaymentModal() {
+    const form = document.getElementById('financePaymentForm');
+    if (form) form.addEventListener('submit', (event) => this.handleFinancePaymentSubmit(event));
+    const logoInput = document.getElementById('settingsGymLogo');
+    if (logoInput) logoInput.addEventListener('change', (event) => this.handleGymLogoSelection(event));
+  }
+
+  initFinanceChartControls() {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const dateInput = document.getElementById('financeChartDate');
+    const monthInput = document.getElementById('financeChartMonth');
+    const yearInput = document.getElementById('financeChartYear');
+
+    if (dateInput) {
+      dateInput.value = today;
+      dateInput.max = today;
+    }
+    if (monthInput) {
+      monthInput.value = today.slice(0, 7);
+      monthInput.max = today.slice(0, 7);
+    }
+    if (yearInput) {
+      yearInput.value = String(now.getFullYear());
+      yearInput.min = '1900';
+      yearInput.max = String(now.getFullYear());
+    }
+    this.updateFinanceChartDateControl();
+  }
+
+  updateFinanceChartDateControl() {
+    const activeControl = {
+      daily: 'financeChartDate',
+      monthly: 'financeChartMonth',
+      annual: 'financeChartYear'
+    }[this.financeChartPeriod];
+    document.querySelectorAll('.chart-date-input').forEach(input => {
+      input.classList.toggle('hidden', input.id !== activeControl);
+    });
   }
 
   // Web Audio synthetic chimes (No sound files needed)
@@ -113,7 +188,10 @@ class GymApp {
   switchTab(tabName) {
     this.currentTab = tabName;
     document.querySelectorAll('.nav-tab').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tabName);
+      const isActive = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', isActive);
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
 
     document.querySelectorAll('.view-panel').forEach(panel => {
@@ -121,17 +199,22 @@ class GymApp {
     });
 
     const target = {
+      'overview': 'viewOverview',
       'checkin': 'viewCheckin',
       'members': 'viewMembers',
       'classes': 'viewClasses',
-      'renewals': 'viewRenewals'
+      'renewals': 'viewRenewals',
+      'activity': 'viewActivity',
+      'finance': 'viewFinance'
     }[tabName];
 
     if (target) {
       document.getElementById(target).classList.add('active');
     }
 
-    if (tabName === 'checkin') {
+    if (tabName === 'overview') {
+      this.loadDashboardStats();
+    } else if (tabName === 'checkin') {
       const searchInput = document.getElementById('checkinSearchInput');
       if (searchInput) searchInput.focus();
     } else if (tabName === 'members') {
@@ -140,6 +223,289 @@ class GymApp {
       this.loadClasses();
     } else if (tabName === 'renewals') {
       this.loadRenewalsAlerts();
+    } else if (tabName === 'activity') {
+      this.loadActivity();
+    } else if (tabName === 'finance') {
+      this.loadFinance();
+    }
+  }
+
+  // --- GYM PROFILE & SETTINGS ---
+  async loadGymSettings() {
+    try {
+      const res = await fetch('/api/settings');
+      if (!res.ok) return;
+      const data = await res.json();
+      this.gymSettings = data;
+      this.applyGymSettingsToUI(data);
+
+      if (!data.is_configured) {
+        this.openGymSettingsModal(true); // Force onboarding modal on first login / launch
+      }
+    } catch (err) {
+      console.error('Failed to load gym settings:', err);
+    }
+  }
+
+  applyGymSettingsToUI(settings) {
+    const title = document.getElementById('gymTitle');
+    const subtitle = document.getElementById('gymSubtitle');
+    const logoWrap = document.getElementById('gymLogoWrap');
+    const logoImg = document.getElementById('gymLogoImage');
+    const logoFallback = document.getElementById('gymLogoFallback');
+
+    if (logoWrap && logoImg && logoFallback) {
+      logoImg.onerror = () => {
+        logoImg.style.display = 'none';
+        logoFallback.style.display = 'block';
+      };
+      const logoUrl = settings.gym_logo?.trim();
+      if (logoUrl) {
+        logoImg.src = logoUrl;
+        logoImg.alt = `${settings.gym_name || 'Gym'} logo`;
+        logoImg.style.display = 'block';
+        logoFallback.style.display = 'none';
+      } else {
+        logoImg.onerror = null;
+        logoImg.removeAttribute('src');
+        logoImg.style.display = 'none';
+        logoFallback.style.display = 'block';
+      }
+    }
+
+    if (title) {
+      title.textContent = settings.gym_name || 'GYMNAST';
+    }
+
+    if (subtitle) {
+      if (settings.gym_name) {
+        subtitle.textContent = `${settings.gym_name} • ${settings.gym_phone || 'Front-Desk'}`;
+        document.title = `Gymnast - ${settings.gym_name}`;
+      } else {
+        subtitle.textContent = 'Please register your gym profile';
+        document.title = 'Gymnast';
+      }
+    }
+  }
+
+  openGymSettingsModal(isForced = false) {
+    const title = document.getElementById('gymSettingsTitle');
+    const banner = document.getElementById('gymSettingsBanner');
+    const closeBtn = document.getElementById('gymSettingsCloseBtn');
+    const cancelBtn = document.getElementById('btnCancelGymSettings');
+
+    if (isForced) {
+      title.textContent = 'Welcome to Gymnast - Register Your Gym';
+      banner.innerHTML = '<strong>First-Time Setup:</strong> Please register your gym name, phone number, and official email. This information will brand your reception station and be automatically attached to client alert notifications.';
+      if (closeBtn) closeBtn.classList.add('hidden');
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+    } else {
+      title.textContent = 'Gym Profile & Contact Settings';
+      banner.innerHTML = 'Update your gym information. These credentials appear on your dashboard header, client SMS/WhatsApp alerts, and email notifications.';
+      if (closeBtn) closeBtn.classList.remove('hidden');
+      if (cancelBtn) cancelBtn.classList.remove('hidden');
+    }
+
+    if (this.gymSettings) {
+      document.getElementById('settingsGymName').value = this.gymSettings.gym_name || '';
+      document.getElementById('settingsGymPhone').value = this.gymSettings.gym_phone || '';
+      document.getElementById('settingsGymEmail').value = this.gymSettings.gym_email || '';
+      document.getElementById('settingsGymAddress').value = this.gymSettings.gym_address || '';
+      document.getElementById('settingsGymTagline').value = this.gymSettings.gym_tagline || '';
+      this.pendingGymLogo = this.gymSettings.gym_logo || null;
+      this.updateGymLogoUploadPreview(this.pendingGymLogo);
+    }
+
+    this.openModal('modalGymSettings');
+  }
+
+  async handleGymSettingsSubmit(e) {
+    e.preventDefault();
+    const form = e.target;
+    const formData = new FormData(form);
+
+    const payload = {
+      gym_name: formData.get('gym_name'),
+      gym_phone: formData.get('gym_phone'),
+      gym_email: formData.get('gym_email'),
+      gym_address: formData.get('gym_address'),
+      gym_tagline: formData.get('gym_tagline'),
+      gym_logo: this.pendingGymLogo || ''
+    };
+
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+          this.showToast(data.error || 'Could not save settings. Make sure the Gymnast server is running.', 'danger');
+        return;
+      }
+
+      this.gymSettings = data.settings;
+      this.applyGymSettingsToUI(this.gymSettings);
+      this.closeModal('modalGymSettings');
+      this.showToast(`Gym registered: ${this.gymSettings.gym_name}`, 'success');
+      this.loadDashboardStats();
+    } catch (err) {
+        this.showToast('Network error while saving settings', 'danger');
+    }
+  }
+
+  handleGymLogoSelection(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      this.showToast('Please choose an image file.', 'danger');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      this.showToast('Logo image must be 2 MB or smaller.', 'danger');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.pendingGymLogo = reader.result;
+      this.updateGymLogoUploadPreview(this.pendingGymLogo);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  updateGymLogoUploadPreview(logoData) {
+    const wrap = document.getElementById('gymLogoUploadPreviewWrap');
+    const preview = document.getElementById('gymLogoUploadPreview');
+    if (!wrap || !preview) return;
+    if (logoData) {
+      preview.src = logoData;
+      wrap.classList.remove('hidden');
+    } else {
+      preview.removeAttribute('src');
+      wrap.classList.add('hidden');
+    }
+  }
+
+  clearGymLogoSelection() {
+    this.pendingGymLogo = null;
+    const input = document.getElementById('settingsGymLogo');
+    if (input) input.value = '';
+    this.updateGymLogoUploadPreview(null);
+  }
+
+  // --- CLIENT ALERTS & NOTIFICATIONS ---
+  async openAlertModal(memberId, defaultType = 'expiring_soon') {
+    try {
+      const res = await fetch(`/api/alerts/preview?member_id=${memberId}&type=${defaultType}`);
+      if (!res.ok) {
+        const err = await res.json();
+        this.showToast(err.error || 'Failed to generate alert preview', 'danger');
+        return;
+      }
+      const data = await res.json();
+      this.activeAlertData = data;
+
+      document.getElementById('alertRecipientName').textContent = data.member_name;
+      document.getElementById('alertRecipientPhone').textContent = data.member_phone || 'No Phone';
+      document.getElementById('alertRecipientEmail').textContent = data.member_email || 'No Email';
+      document.getElementById('alertSenderGymName').textContent = data.gym_name || 'Gymnast';
+
+      this.updateAlertTypePills(defaultType);
+
+      const textarea = document.getElementById('alertMessageTextarea');
+      textarea.value = data.sms_text;
+      const count = document.getElementById('alertCharCount');
+      if (count) count.textContent = `${textarea.value.length} characters`;
+
+      this.openModal('modalSendAlert');
+    } catch (err) {
+      console.error('Error opening alert modal:', err);
+      this.showToast('Failed to prepare client alert', 'danger');
+    }
+  }
+
+  updateAlertTypePills(activeType) {
+    document.querySelectorAll('#alertTypePills .pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.type === activeType);
+    });
+    const badge = document.getElementById('alertModalTypeBadge');
+    if (badge) {
+      const labels = {
+        'expiring_soon': 'Expiring Soon',
+        'expired': 'Expired / Lapsed',
+        'unpaid': 'Payment Pending',
+        'welcome': 'Welcome / General'
+      };
+      badge.textContent = labels[activeType] || activeType;
+    }
+  }
+
+  async changeAlertType(type) {
+    if (!this.activeAlertData) return;
+    try {
+      const memberId = this.activeAlertData.member_id;
+      const res = await fetch(`/api/alerts/preview?member_id=${memberId}&type=${type}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      this.activeAlertData = data;
+
+      this.updateAlertTypePills(type);
+
+      const textarea = document.getElementById('alertMessageTextarea');
+      textarea.value = data.sms_text;
+      const count = document.getElementById('alertCharCount');
+      if (count) count.textContent = `${textarea.value.length} characters`;
+    } catch (err) {
+      console.error('Failed to change alert type:', err);
+    }
+  }
+
+  dispatchWhatsApp() {
+    if (!this.activeAlertData) return;
+    const phone = (this.activeAlertData.member_phone || '').replace(/[^0-9]/g, '');
+    const text = document.getElementById('alertMessageTextarea').value;
+
+    if (!phone) {
+      this.showToast('Member does not have a valid numeric phone number', 'warning');
+      return;
+    }
+
+    const url = `https://api.whatsapp.com/send?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+    this.showToast('Opening WhatsApp with pre-filled alert message', 'success');
+  }
+
+  dispatchEmail() {
+    if (!this.activeAlertData) return;
+    const email = (this.activeAlertData.member_email || '').trim();
+    const text = document.getElementById('alertMessageTextarea').value;
+    const subject = this.activeAlertData.email_subject || `Notification from ${this.activeAlertData.gym_name}`;
+
+    if (!email) {
+      this.showToast('Member does not have an email address recorded', 'warning');
+      return;
+    }
+
+    const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    window.location.href = mailto;
+    this.showToast('Opening default email client', 'success');
+  }
+
+  async copyAlertText() {
+    const text = document.getElementById('alertMessageTextarea').value;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.showToast('Alert message copied to clipboard!', 'success');
+    } catch (e) {
+      const textarea = document.getElementById('alertMessageTextarea');
+      textarea.select();
+      document.execCommand('copy');
+      this.showToast('Alert message copied!', 'success');
     }
   }
 
@@ -150,11 +516,73 @@ class GymApp {
       if (!res.ok) return;
       const data = await res.json();
 
+      if (data.gym) {
+        this.gymSettings = data.gym;
+        this.applyGymSettingsToUI(data.gym);
+      }
+
       document.getElementById('countTodayCheckins').textContent = data.today_checkins;
       document.getElementById('countActiveMembers').textContent = data.active_members;
       document.getElementById('countExpiringSoon').textContent = data.expiring_soon_count;
       document.getElementById('alertExpiringCount').textContent = data.expiring_soon_count;
       document.getElementById('alertExpiredCount').textContent = data.expired_members;
+
+      const overviewValues = {
+        overviewTotalMembers: data.total_members,
+        overviewMembers: data.active_members,
+        overviewAtRisk: data.at_risk_members,
+        quickAccessCheckins: data.today_checkins,
+        quickAccessActiveMembers: data.active_members,
+        quickAccessRenewals: data.expiring_soon_count,
+        quickAccessClasses: (data.today_classes || []).length
+      };
+      Object.entries(overviewValues).forEach(([id, value]) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value;
+      });
+
+      const dateLabel = document.getElementById('overviewDateLabel');
+      if (dateLabel) {
+        dateLabel.textContent = new Date(`${data.date}T12:00:00`).toLocaleDateString('en-US', {
+          weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+        });
+      }
+
+      this.renderOverviewCharts(data);
+
+      const classesList = document.getElementById('overviewClasses');
+      if (classesList) {
+        const classes = data.today_classes || [];
+        classesList.innerHTML = classes.length
+          ? classes.slice(0, 5).map(session => `
+              <div class="overview-list-item">
+                <span class="overview-list-icon class-icon" aria-hidden="true">▦</span>
+                <div class="overview-list-copy">
+                  <strong>${this.escapeHtml(session.name)}</strong>
+                  <span>${this.escapeHtml(session.instructor || 'Trainer to be confirmed')} · ${this.escapeHtml(session.room || 'Studio')}</span>
+                </div>
+                <span class="overview-list-meta">${this.escapeHtml(session.start_time || '')}</span>
+              </div>
+            `).join('')
+          : '<div class="overview-empty">No classes scheduled for today.</div>';
+      }
+
+      const renewalList = document.getElementById('overviewRenewalList');
+      if (renewalList) {
+        const renewals = data.expiring_soon || [];
+        renewalList.innerHTML = renewals.length
+          ? renewals.slice(0, 5).map(member => `
+              <div class="overview-list-item">
+                <span class="overview-list-icon renewal-icon" aria-hidden="true">${this.escapeHtml((member.full_name || '?').slice(0, 1).toUpperCase())}</span>
+                <div class="overview-list-copy">
+                  <strong>${this.escapeHtml(member.full_name)}</strong>
+                  <span>${this.escapeHtml(member.plan_name || 'Membership')}</span>
+                </div>
+                <button class="overview-renewal-action" onclick="app.openAlertModal(${Number(member.id)}, 'expiring_soon')">${Number(member.days_left)}d left</button>
+              </div>
+            `).join('')
+          : '<div class="overview-empty">No memberships expiring in the next 7 days.</div>';
+      }
 
       // Populate today's classes dropdown in check-in station
       const classSelect = document.getElementById('checkinClassSelect');
@@ -169,8 +597,216 @@ class GymApp {
         });
         classSelect.value = currentVal;
       }
+
+      if (this.currentTab === 'overview') this.loadQuickAccessDetails(data.date);
     } catch (err) {
       console.error('Failed to load stats:', err);
+    }
+  }
+
+  renderOverviewCharts(data) {
+    this.renderAttendanceTrend(data);
+    this.renderMembershipRisk(data);
+    this.renderClassCapacity(data);
+    this.renderAttendanceHeatmap(data);
+    this.renderMembershipPlanMix(data);
+  }
+
+  renderAttendanceTrend(data) {
+    const chart = document.getElementById('overviewAttendanceChart');
+    if (!chart) return;
+
+    const countsByDate = new Map((data.attendance_week || []).map(day => [day.date, Number(day.count) || 0]));
+    const lastSevenDays = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(`${data.date}T12:00:00`);
+      date.setDate(date.getDate() - (6 - index));
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      return { date, count: countsByDate.get(key) || 0 };
+    });
+    const peak = Math.max(1, ...lastSevenDays.map(day => day.count));
+    chart.innerHTML = lastSevenDays.map(day => {
+      const label = day.date.toLocaleDateString('en-US', { weekday: 'short' });
+      const height = Math.max(3, (day.count / peak) * 100);
+      return `
+        <div class="attendance-chart-day" role="listitem" aria-label="${label}: ${day.count} check-ins">
+          <span class="attendance-chart-count">${day.count}</span>
+          <span class="attendance-chart-track"><i style="height:${height}%"></i></span>
+          <span class="attendance-chart-label">${label}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  renderMembershipRisk(data) {
+    const donut = document.getElementById('overviewRiskDonut');
+    const legend = document.getElementById('overviewRiskLegend');
+    const totalElement = document.getElementById('overviewRiskTotal');
+    if (!donut || !legend || !totalElement) return;
+
+    const statusCounts = data.membership_status_counts || {};
+    const segments = [
+      { key: 'active', label: 'Active', color: '#a9d84b' },
+      { key: 'expiring_soon', label: 'Expiring soon', color: '#e8bd57' },
+      { key: 'expired', label: 'Expired', color: '#df756c' },
+      { key: 'unpaid', label: 'Unpaid', color: '#df9a55' },
+      { key: 'none', label: 'No plan', color: '#747d72' }
+    ].map(segment => ({ ...segment, count: Number(statusCounts[segment.key]) || 0 }));
+    const total = segments.reduce((sum, segment) => sum + segment.count, 0);
+    totalElement.textContent = total;
+
+    if (!total) {
+      donut.style.background = '#303630';
+      legend.innerHTML = '<p class="overview-empty">No member data to display.</p>';
+      return;
+    }
+
+    let offset = 0;
+    const gradient = segments.map(segment => {
+      const start = offset;
+      offset += (segment.count / total) * 100;
+      return `${segment.color} ${start.toFixed(2)}% ${offset.toFixed(2)}%`;
+    });
+    donut.style.background = `conic-gradient(${gradient.join(', ')})`;
+    donut.setAttribute('aria-label', segments.map(segment => `${segment.label}: ${segment.count}`).join(', '));
+    legend.innerHTML = segments.map(segment => `
+      <div class="risk-legend-item">
+        <span class="risk-legend-label"><i style="background:${segment.color}"></i>${segment.label}</span>
+        <strong>${segment.count}</strong>
+      </div>
+    `).join('');
+  }
+
+  renderClassCapacity(data) {
+    const container = document.getElementById('overviewCapacity');
+    if (!container) return;
+    const classes = data.today_classes || [];
+    if (!classes.length) {
+      container.innerHTML = '<p class="overview-empty">No classes scheduled today.</p>';
+      return;
+    }
+
+    container.innerHTML = classes.slice(0, 5).map(session => {
+      const capacity = Number(session.capacity) || 0;
+      const checkedIn = Number(session.checked_in) || 0;
+      const occupancy = capacity ? Math.min(100, Math.round((checkedIn / capacity) * 100)) : 0;
+      return `
+        <div class="capacity-item">
+          <div class="capacity-item-heading">
+            <strong>${this.escapeHtml(session.name)}</strong>
+            <span>${checkedIn} / ${capacity || '—'}</span>
+          </div>
+          <div class="capacity-track" role="progressbar" aria-label="${this.escapeHtml(session.name)} attendance" aria-valuemin="0" aria-valuemax="${capacity}" aria-valuenow="${Math.min(checkedIn, capacity)}">
+            <i style="width:${occupancy}%"></i>
+          </div>
+          <span class="capacity-item-note">${this.escapeHtml(session.start_time || '')} · ${occupancy}% full</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  renderAttendanceHeatmap(data) {
+    const heatmap = document.getElementById('overviewHeatmap');
+    if (!heatmap) return;
+    const weekdays = data.attendance_heatmap || [];
+    if (!weekdays.length) {
+      heatmap.innerHTML = '<p class="overview-empty">No recent attendance to display.</p>';
+      return;
+    }
+
+    const maximum = Math.max(1, ...weekdays.flatMap(day => day.blocks || []));
+    const timeLabels = ['12a', '6a', '12p', '6p'];
+    heatmap.innerHTML = `
+      <div class="heatmap-time-labels"><span></span>${Array.from({ length: 12 }, (_, block) => `<span>${block % 3 === 0 ? timeLabels[block / 3] : ''}</span>`).join('')}</div>
+      ${weekdays.map(day => `
+        <div class="heatmap-row">
+          <span class="heatmap-day-label">${this.escapeHtml(day.weekday)}</span>
+          ${(day.blocks || []).map((count, block) => {
+            const level = count ? Math.max(1, Math.ceil((count / maximum) * 4)) : 0;
+            const time = `${String(block * 2).padStart(2, '0')}:00`;
+            return `<span class="heatmap-cell heat-${level}" title="${this.escapeHtml(day.weekday)} ${time}: ${Number(count)} check-ins" aria-hidden="true"></span>`;
+          }).join('')}
+        </div>
+      `).join('')}
+    `;
+  }
+
+  renderMembershipPlanMix(data) {
+    const container = document.getElementById('overviewPlanMix');
+    if (!container) return;
+    const plans = data.membership_plan_mix || [];
+    if (!plans.length) {
+      container.innerHTML = '<p class="overview-empty">No membership plan data to display.</p>';
+      return;
+    }
+
+    const maximum = Math.max(1, ...plans.map(plan => Number(plan.member_count) || 0));
+    container.innerHTML = plans.map(plan => {
+      const count = Number(plan.member_count) || 0;
+      const share = Math.round((count / maximum) * 100);
+      return `
+        <div class="plan-mix-row">
+          <div class="plan-mix-heading">
+            <strong>${this.escapeHtml(plan.plan_name || 'No plan')}</strong>
+            <span>${count} member${count === 1 ? '' : 's'}</span>
+          </div>
+          <div class="plan-mix-track" aria-hidden="true"><i style="width:${share}%"></i></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async loadQuickAccessDetails(date) {
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(date || '')
+      ? date
+      : new Date().toISOString().slice(0, 10);
+    const params = new URLSearchParams({
+      chart_period: 'monthly',
+      chart_date: today.slice(0, 7)
+    });
+    const activityParams = new URLSearchParams({ from: today, to: today, limit: '500' });
+
+    try {
+      const [financeResponse, activityResponse] = await Promise.all([
+        fetch(`/api/finance?${params}`),
+        fetch(`/api/activity?${activityParams}`)
+      ]);
+
+      if (financeResponse.ok) {
+        const finance = await financeResponse.json();
+        const amount = Number(finance.totals?.monthly_gross) || 0;
+        const previousMonth = Number(finance.totals?.previous_month_gross) || 0;
+        const compactAmount = amount >= 1000000
+          ? `KSh ${(amount / 1000000).toFixed(1)}m`
+          : amount >= 1000
+            ? `KSh ${(amount / 1000).toFixed(1)}k`
+            : `KSh ${Math.round(amount)}`;
+        const financeNumber = document.getElementById('quickAccessFinance');
+        if (financeNumber) financeNumber.textContent = compactAmount;
+
+        const growthValue = document.getElementById('overviewRevenueGrowth');
+        const growthNote = document.getElementById('overviewRevenueGrowthNote');
+        if (growthValue && growthNote) {
+          if (previousMonth > 0) {
+            const percentage = ((amount - previousMonth) / previousMonth) * 100;
+            growthValue.textContent = `${percentage > 0 ? '+' : ''}${percentage.toFixed(1)}%`;
+            growthNote.textContent = `vs ${this.formatCurrency(previousMonth)} last month`;
+          } else if (amount > 0) {
+            growthValue.textContent = 'New';
+            growthNote.textContent = 'No previous-month baseline';
+          } else {
+            growthValue.textContent = '0.0%';
+            growthNote.textContent = 'No collections this month or last month';
+          }
+        }
+      }
+
+      if (activityResponse.ok) {
+        const events = await activityResponse.json();
+        const activityNumber = document.getElementById('quickAccessActivity');
+        if (activityNumber) activityNumber.textContent = events.length;
+      }
+    } catch (err) {
+      console.error('Failed to load Quick access summaries:', err);
     }
   }
 
@@ -217,12 +853,49 @@ class GymApp {
     }
   }
 
+  async handleGuestCheckin(e) {
+    e.preventDefault();
+    const classSelect = document.getElementById('checkinClassSelect');
+    const paymentAmount = Number(document.getElementById('guestPaymentAmount').value || 0);
+    const accessType = document.getElementById('guestAccessType').value;
+    const payload = {
+      full_name: document.getElementById('guestFullName').value.trim(),
+      phone: document.getElementById('guestPhone').value.trim(),
+      class_id: classSelect && classSelect.value ? classSelect.value : null,
+      payment_amount: paymentAmount,
+      access_type: accessType
+    };
+
+    try {
+      const res = await fetch('/api/guest-checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        this.showToast(data.error || 'Guest check-in failed', 'danger');
+        return;
+      }
+
+      this.playAudioFeedback('success');
+      this.showToast(data.message, 'success');
+      e.target.reset();
+      document.getElementById('guestPaymentAmount').value = '0';
+      this.loadTodayAttendance();
+      this.loadDashboardStats();
+    } catch (err) {
+      console.error('Guest check-in error:', err);
+      this.showToast('Network error during guest check-in', 'danger');
+    }
+  }
+
   renderCheckinResults(members) {
     const container = document.getElementById('checkinResultsContainer');
     if (!members || members.length === 0) {
       container.innerHTML = `
         <div class="search-empty-state">
-          <div class="empty-icon">🔍</div>
+          <div class="empty-label">No matches</div>
           <p>No member found. Check spelling or <a href="#" onclick="app.openNewMemberModal(); return false;" style="color:var(--primary); font-weight:600;">register new member</a>.</p>
         </div>
       `;
@@ -243,14 +916,14 @@ class GymApp {
       if (sub.status === 'active') planText += `${sub.days_left}d left`;
       else if (sub.status === 'expiring_soon') planText += `Expiring in ${sub.days_left}d`;
       else if (sub.status === 'expired') planText += `Expired ${sub.days_expired}d ago`;
-      else if (sub.status === 'unpaid') planText += `Unpaid ($${sub.price || 0})`;
+      else if (sub.status === 'unpaid') planText += `Unpaid (${this.formatCurrency(sub.price)})`;
 
       return `
         <div class="member-search-card" data-member-id="${m.id}" onclick="app.selectMemberForCheckin(${m.id})">
           <div class="member-info-col">
             <span class="member-card-name">${this.escapeHtml(m.full_name)}</span>
             <span class="member-card-sub">
-              <span>📞 ${this.escapeHtml(m.phone)}</span>
+              <span>Phone: ${this.escapeHtml(m.phone)}</span>
               <span>• ${planText}</span>
             </span>
           </div>
@@ -294,47 +967,53 @@ class GymApp {
     if (sub.status === 'active') {
       bannerClass = 'banner-active';
       bannerHtml = `
-        <span>🟢 <strong>Active:</strong> ${this.escapeHtml(sub.plan_name)}</span>
+        <span><strong>Active:</strong> ${this.escapeHtml(sub.plan_name)}</span>
         <span>Valid until ${sub.end_date} (${sub.days_left} days remaining)</span>
       `;
       buttonsHtml = `
         <button class="btn-hero-checkin" onclick="app.executeCheckin(${member.id}, false)">
-          ✓ CHECK IN NOW (Press Enter)
+          CHECK IN NOW (Press Enter)
         </button>
       `;
     } else if (sub.status === 'expiring_soon') {
       bannerClass = 'banner-expiring';
       bannerHtml = `
-        <span>⚠️ <strong>Expiring Soon:</strong> ${this.escapeHtml(sub.plan_name)}</span>
+        <span><strong>Expiring Soon:</strong> ${this.escapeHtml(sub.plan_name)}</span>
         <span>Expires on ${sub.end_date} (Only ${sub.days_left} days left)</span>
       `;
       buttonsHtml = `
         <button class="btn-hero-checkin" onclick="app.executeCheckin(${member.id}, false)">
-          ✓ CHECK IN NOW (Press Enter)
+          CHECK IN NOW (Press Enter)
         </button>
         <button class="btn btn-primary" onclick="app.openRenewModal(${member.id}, '${this.escapeHtml(member.full_name)}')">
           Renew Plan
+        </button>
+        <button class="btn btn-outline" onclick="app.openAlertModal(${member.id}, 'expiring_soon')">
+          Send Alert
         </button>
       `;
     } else if (sub.status === 'expired') {
       bannerClass = 'banner-expired';
       bannerHtml = `
-        <span>🔴 <strong>EXPIRED:</strong> ${this.escapeHtml(sub.plan_name)}</span>
+        <span><strong>EXPIRED:</strong> ${this.escapeHtml(sub.plan_name)}</span>
         <span>Lapsed ${sub.days_expired} day(s) ago (${sub.end_date})</span>
       `;
       buttonsHtml = `
         <button class="btn-hero-override" onclick="app.executeCheckin(${member.id}, true)">
-          ⚠️ Allow 1-Day Override Check-In
+          Allow 1-Day Override Check-In
         </button>
         <button class="btn btn-primary" onclick="app.openRenewModal(${member.id}, '${this.escapeHtml(member.full_name)}')">
           Renew Membership Now
+        </button>
+        <button class="btn btn-outline" onclick="app.openAlertModal(${member.id}, 'expired')">
+          Send Alert
         </button>
       `;
     } else if (sub.status === 'unpaid') {
       bannerClass = 'banner-unpaid';
       bannerHtml = `
-        <span>🟠 <strong>PAYMENT PENDING:</strong> ${this.escapeHtml(sub.plan_name)}</span>
-        <span>Amount due: $${sub.price || 0}</span>
+        <span><strong>PAYMENT PENDING:</strong> ${this.escapeHtml(sub.plan_name)}</span>
+        <span>Amount due: ${this.formatCurrency(sub.price)}</span>
       `;
       buttonsHtml = `
         <button class="btn-hero-override" onclick="app.executeCheckin(${member.id}, true)">
@@ -343,11 +1022,14 @@ class GymApp {
         <button class="btn btn-primary" onclick="app.markSubPaid(${sub.sub_id}, ${member.id})">
           Mark Paid & Check-In
         </button>
+        <button class="btn btn-outline" onclick="app.openAlertModal(${member.id}, 'unpaid')">
+          Send Alert
+        </button>
       `;
     } else {
       bannerClass = 'banner-none';
       bannerHtml = `
-        <span>⚪ <strong>No Active Membership Plan</strong></span>
+        <span><strong>No Active Membership Plan</strong></span>
         <span>Member has no registered subscription</span>
       `;
       buttonsHtml = `
@@ -365,7 +1047,7 @@ class GymApp {
         <div>
           <div class="action-member-title">${this.escapeHtml(member.full_name)}</div>
           <div class="text-secondary" style="font-size:13px; margin-top:2px;">
-            📞 ${this.escapeHtml(member.phone)} ${member.email ? `• ✉️ ${this.escapeHtml(member.email)}` : ''}
+            Phone: ${this.escapeHtml(member.phone)} ${member.email ? `• Email: ${this.escapeHtml(member.email)}` : ''}
             ${member.notes ? `• <em>"${this.escapeHtml(member.notes)}"</em>` : ''}
           </div>
         </div>
@@ -376,6 +1058,22 @@ class GymApp {
 
       <div class="action-status-banner ${bannerClass}">
         ${bannerHtml}
+      </div>
+
+      <div class="checkin-payment-row">
+        <div class="form-group">
+          <label for="checkinPaymentAmount">Payment collected at check-in (KSh)</label>
+          <input type="number" id="checkinPaymentAmount" class="form-input" min="0" step="0.01" value="0" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label for="checkinPaymentStatus">Payment status</label>
+          <select id="checkinPaymentStatus" class="form-select">
+            <option value="not_charged">No payment</option>
+            <option value="paid">Paid</option>
+            <option value="partial">Partial</option>
+            <option value="unpaid">Unpaid</option>
+          </select>
+        </div>
       </div>
 
       <div class="action-buttons-group">
@@ -399,14 +1097,7 @@ class GymApp {
       input.focus();
     }
     const container = document.getElementById('checkinResultsContainer');
-    if (container) {
-      container.innerHTML = `
-        <div class="search-empty-state">
-          <div class="empty-icon">👈</div>
-          <p>Start typing a member's name or phone number to check them in.</p>
-        </div>
-      `;
-    }
+    if (container) container.innerHTML = '';
     this.hideActionCard();
   }
 
@@ -414,6 +1105,13 @@ class GymApp {
   async executeCheckin(memberId, override = false) {
     const classSelect = document.getElementById('checkinClassSelect');
     const classId = classSelect && classSelect.value ? classSelect.value : null;
+    const paymentAmountInput = document.getElementById('checkinPaymentAmount');
+    const paymentStatusInput = document.getElementById('checkinPaymentStatus');
+    const paymentAmount = paymentAmountInput ? Number(paymentAmountInput.value || 0) : 0;
+    const selectedPaymentStatus = paymentStatusInput ? paymentStatusInput.value : 'not_charged';
+    const paymentStatus = selectedPaymentStatus === 'not_charged' && paymentAmount > 0
+      ? 'paid'
+      : selectedPaymentStatus;
 
     try {
       const res = await fetch('/api/attendance', {
@@ -422,7 +1120,9 @@ class GymApp {
         body: JSON.stringify({
           member_id: memberId,
           class_id: classId,
-          override: override
+          override: override,
+          payment_amount: paymentAmount,
+          payment_status: paymentStatus
         })
       });
 
@@ -475,7 +1175,7 @@ class GymApp {
       if (!list || list.length === 0) {
         container.innerHTML = `
           <div class="search-empty-state">
-            <div class="empty-icon">☕</div>
+            <div class="empty-label">No visits yet</div>
             <p>No check-ins recorded yet today.</p>
           </div>
         `;
@@ -495,7 +1195,7 @@ class GymApp {
           statusTag = '<span class="badge badge-muted">Guest / Day Pass</span>';
         }
 
-        const classTag = item.class_name ? `• 🏋️ ${this.escapeHtml(item.class_name)}` : '';
+        const classTag = item.class_name ? `• Class: ${this.escapeHtml(item.class_name)}` : '';
 
         return `
           <div class="feed-item">
@@ -504,7 +1204,7 @@ class GymApp {
               <div>
                 <div class="feed-name">${this.escapeHtml(item.full_name)}</div>
                 <div class="feed-details">
-                  <span>📞 ${this.escapeHtml(item.phone)}</span>
+                  <span>Phone: ${this.escapeHtml(item.phone)}</span>
                   ${classTag}
                   ${statusTag}
                 </div>
@@ -519,6 +1219,357 @@ class GymApp {
       }).join('');
     } catch (err) {
       console.error('Failed to load attendance:', err);
+    }
+  }
+
+  async loadActivity() {
+    const table = document.getElementById('activityTableBody');
+    const summary = document.getElementById('activitySummary');
+    if (!table || !summary) return;
+
+    const params = new URLSearchParams({
+      type: document.getElementById('activityTypeFilter')?.value || '',
+      search: document.getElementById('activitySearchInput')?.value.trim() || '',
+      from: document.getElementById('activityFromDate')?.value || '',
+      to: document.getElementById('activityToDate')?.value || '',
+      limit: '500'
+    });
+
+    try {
+      const res = await fetch(`/api/activity?${params}`);
+      if (!res.ok) throw new Error('Activity request failed');
+      const records = await res.json();
+      summary.textContent = `${records.length} event${records.length === 1 ? '' : 's'} found`;
+
+      if (!records.length) {
+        table.innerHTML = '<tr><td colspan="5" class="activity-empty">No activity matches these filters.</td></tr>';
+        return;
+      }
+
+      const eventMeta = {
+        login: ['System login', 'activity-login'],
+        registration: ['Registration', 'activity-registration'],
+        check_in: ['Check-in', 'activity-checkin'],
+        override: ['Override check-in', 'activity-override'],
+        renewal: ['Renewal', 'activity-renewal'],
+        profile_update: ['Profile update', 'activity-registration']
+      };
+
+      table.innerHTML = records.map(record => {
+        const [label, className] = eventMeta[record.event_type] || [record.event_type, ''];
+        const amount = Number(record.amount || 0);
+        return `
+          <tr>
+            <td class="activity-time">${this.escapeHtml(record.created_at || '-')}</td>
+            <td><span class="activity-event ${className}">${label}</span><strong>${this.escapeHtml(record.title || '')}</strong></td>
+            <td>${record.member_name ? `<strong>${this.escapeHtml(record.member_name)}</strong><small>${this.escapeHtml(record.member_phone || '')}</small>` : '<span class="text-muted">System</span>'}</td>
+            <td class="activity-details">${this.escapeHtml(record.details || '-')}</td>
+            <td class="text-right">${amount ? this.formatCurrency(amount) : '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    } catch (err) {
+      summary.textContent = 'Activity unavailable';
+      table.innerHTML = '<tr><td colspan="5" class="activity-empty">Could not load the activity log.</td></tr>';
+      console.error('Failed to load activity:', err);
+    }
+  }
+
+  toggleFinanceChart() {
+    const panel = document.getElementById('financeChartPanel');
+    const button = document.getElementById('financeChartToggle');
+    if (!panel || !button) return;
+
+    const isOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !isOpen);
+    button.textContent = isOpen ? 'Hide chart' : 'View chart';
+    button.setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) this.renderFinanceChart();
+  }
+
+  setFinanceChartPeriod(period) {
+    if (!['daily', 'monthly', 'annual'].includes(period)) return;
+    this.financeChartPeriod = period;
+    document.querySelectorAll('[data-finance-period]').forEach(button => {
+      const isActive = button.dataset.financePeriod === period;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-pressed', String(isActive));
+    });
+    this.updateFinanceChartDateControl();
+    if (!document.getElementById('financeChartPanel')?.classList.contains('hidden')) {
+      this.loadFinance();
+    }
+  }
+
+  setFinanceChartDate() {
+    const inputId = {
+      daily: 'financeChartDate',
+      monthly: 'financeChartMonth',
+      annual: 'financeChartYear'
+    }[this.financeChartPeriod];
+    const input = document.getElementById(inputId);
+    if (!input || !input.value || !input.checkValidity()) return;
+    this.loadFinance();
+  }
+
+  getFinanceChartDate() {
+    const inputId = {
+      daily: 'financeChartDate',
+      monthly: 'financeChartMonth',
+      annual: 'financeChartYear'
+    }[this.financeChartPeriod];
+    return document.getElementById(inputId)?.value || '';
+  }
+
+  setFinanceChartType(type) {
+    if (!['bar', 'line'].includes(type)) return;
+    this.financeChartType = type;
+    document.querySelectorAll('[data-finance-chart]').forEach(button => {
+      const isActive = button.dataset.financeChart === type;
+      button.classList.toggle('active', isActive);
+      button.setAttribute('aria-pressed', String(isActive));
+    });
+    this.renderFinanceChart();
+  }
+
+  renderFinanceChart() {
+    const svg = document.getElementById('financeChartSvg');
+    const summary = document.getElementById('financeChartSummary');
+    if (!svg || !summary) return;
+
+    const points = this.financeChartSeries?.[this.financeChartPeriod] || [];
+    const width = 840;
+    const height = 280;
+    const plot = { left: 78, right: 18, top: 18, bottom: 42 };
+    const plotWidth = width - plot.left - plot.right;
+    const plotHeight = height - plot.top - plot.bottom;
+    const values = points.flatMap(point => [Number(point.received) || 0, Number(point.outstanding) || 0]);
+    const maxValue = Math.max(1, ...values);
+    const axisMax = Math.ceil(maxValue / 4) * 4 || 4;
+    const y = value => plot.top + plotHeight * (1 - value / axisMax);
+    const x = index => plot.left + (points.length <= 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
+    const compactCurrency = value => {
+      if (value >= 1000000) return `KSh ${(value / 1000000).toFixed(1)}m`;
+      if (value >= 1000) return `KSh ${(value / 1000).toFixed(1)}k`;
+      return `KSh ${Math.round(value)}`;
+    };
+    const add = (tag, attributes = {}, text = '') => {
+      const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, String(value)));
+      if (text) element.textContent = text;
+      svg.appendChild(element);
+      return element;
+    };
+
+    svg.replaceChildren();
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('aria-label', `${this.financeChartPeriod} financial chart showing received and outstanding amounts`);
+
+    for (let tick = 0; tick <= 4; tick++) {
+      const value = axisMax * tick / 4;
+      const position = y(value);
+      add('line', { x1: plot.left, y1: position, x2: width - plot.right, y2: position, class: 'finance-chart-gridline' });
+      add('text', { x: plot.left - 10, y: position + 4, 'text-anchor': 'end', class: 'finance-chart-axis-label' }, compactCurrency(value));
+    }
+
+    const series = [
+      { key: 'received', className: 'received', label: 'Received' },
+      { key: 'outstanding', className: 'outstanding', label: 'Outstanding' }
+    ];
+
+    if (this.financeChartType === 'bar') {
+      const barWidth = Math.max(3, Math.min(18, (plotWidth / Math.max(points.length, 1)) * 0.34));
+      points.forEach((point, index) => {
+        const center = points.length <= 1 ? plot.left + plotWidth / 2 : plot.left + (index / points.length) * plotWidth + plotWidth / points.length / 2;
+        series.forEach((item, seriesIndex) => {
+          const value = Number(point[item.key]) || 0;
+          const barHeight = (value / axisMax) * plotHeight;
+          add('rect', {
+            x: center + (seriesIndex === 0 ? -barWidth : 1),
+            y: y(value),
+            width: barWidth - 1,
+            height: barHeight,
+            rx: 2,
+            class: `finance-chart-bar-${item.className}`,
+            'aria-label': `${point.label}: ${item.label} ${this.formatCurrency(value)}`
+          });
+        });
+      });
+    } else {
+      series.forEach(item => {
+        const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(index)} ${y(Number(point[item.key]) || 0)}`).join(' ');
+        add('path', { d: path, class: `finance-chart-line-${item.className}` });
+        points.forEach((point, index) => {
+          add('circle', {
+            cx: x(index),
+            cy: y(Number(point[item.key]) || 0),
+            r: points.length > 20 ? 2 : 3,
+            class: `finance-chart-point-${item.className}`
+          });
+        });
+      });
+    }
+
+    const labelInterval = Math.max(1, Math.ceil(points.length / 8));
+    points.forEach((point, index) => {
+      if (index % labelInterval !== 0 && index !== points.length - 1) return;
+      const labelX = this.financeChartType === 'bar' && points.length > 1
+        ? plot.left + (index / points.length) * plotWidth + plotWidth / points.length / 2
+        : x(index);
+      add('text', {
+        x: labelX,
+        y: height - 12,
+        'text-anchor': 'middle',
+        class: 'finance-chart-axis-label'
+      }, point.label);
+    });
+
+    const receivedTotal = points.reduce((sum, point) => sum + (Number(point.received) || 0), 0);
+    const outstandingTotal = points.reduce((sum, point) => sum + (Number(point.outstanding) || 0), 0);
+    summary.textContent = `Received ${this.formatCurrency(receivedTotal)} · Outstanding ${this.formatCurrency(outstandingTotal)}`;
+  }
+
+  async loadFinance() {
+    const table = document.getElementById('financeTableBody');
+    const metrics = document.getElementById('financeMetrics');
+    const summary = document.getElementById('financeSummary');
+    if (!table || !metrics || !summary) return;
+
+    const params = new URLSearchParams({
+      from: document.getElementById('financeFromDate')?.value || '',
+      to: document.getElementById('financeToDate')?.value || '',
+      chart_period: this.financeChartPeriod,
+      chart_date: this.getFinanceChartDate()
+    });
+
+    try {
+      const res = await fetch(`/api/finance?${params}`);
+      if (!res.ok) throw new Error('Finance request failed');
+      const data = await res.json();
+      const totals = data.totals;
+      this.financeChartSeries = data.chart_series || {};
+      const metricValues = [totals.daily_gross, totals.monthly_gross, totals.annual_gross, totals.outstanding];
+      metrics.innerHTML = metricValues.map((value, index) => `
+        <div class="finance-metric ${index === 0 ? 'finance-metric-primary' : ''} ${index === 3 ? 'finance-metric-warning' : ''}">
+          <span>${['Today', 'This month', 'This year', 'Outstanding'][index]}</span>
+          <strong>${this.formatCurrency(value)}</strong>
+        </div>
+      `).join('');
+      summary.textContent = `${totals.paid_count} paid transaction${totals.paid_count === 1 ? '' : 's'} • ${totals.outstanding_count} outstanding • Lifetime gross: ${this.formatCurrency(totals.lifetime_gross)}`;
+      this.renderFinanceChart();
+
+      if (!data.transactions.length) {
+        table.innerHTML = '<tr><td colspan="9" class="activity-empty">No plan payments match these dates.</td></tr>';
+        return;
+      }
+
+      table.innerHTML = data.transactions.map(transaction => `
+        <tr>
+          <td class="activity-time">${this.escapeHtml(transaction.created_at || '-')}</td>
+          <td><strong>${this.escapeHtml(transaction.full_name)}</strong><small>${this.escapeHtml(transaction.phone || '')}</small></td>
+          <td><span class="finance-source">${transaction.payment_source === 'check_in' ? 'Check-in / Day Pass' : 'Membership Plan'}</span><strong>${this.escapeHtml(transaction.plan_name)}</strong></td>
+          <td>${this.escapeHtml(transaction.start_date)} to ${this.escapeHtml(transaction.end_date)}</td>
+          <td><span class="finance-payment-status ${transaction.payment_status === 'paid' ? 'finance-paid' : 'finance-unpaid'}">${this.escapeHtml(transaction.payment_status)}</span></td>
+          <td class="text-right">${this.formatCurrency(transaction.price)}</td>
+          <td class="text-right"><strong>${this.formatCurrency(transaction.amount_paid)}</strong></td>
+          <td class="text-right ${transaction.balance > 0 ? 'text-warning' : 'text-success'}"><strong>${this.formatCurrency(transaction.balance)}</strong></td>
+          <td class="text-right">${transaction.price > 0 ? `<button type="button" class="btn btn-sm btn-outline" data-finance-edit="${transaction.id}" data-finance-total="${transaction.price}" data-finance-paid="${transaction.amount_paid}" data-finance-source="${transaction.payment_source}">Edit payment</button>${transaction.balance > 0 ? ` <button type="button" class="btn btn-sm btn-danger" data-finance-delete="${transaction.id}" data-finance-source="${transaction.payment_source}">Delete</button>` : ''}` : '-'}</td>
+        </tr>
+      `).join('');
+      table.onclick = (event) => {
+        const editButton = event.target.closest('[data-finance-edit]');
+        if (editButton) {
+          this.openFinancePaymentModal(
+            Number(editButton.dataset.financeEdit),
+            Number(editButton.dataset.financeTotal),
+            Number(editButton.dataset.financePaid),
+            editButton.dataset.financeSource
+          );
+          return;
+        }
+
+        const deleteButton = event.target.closest('[data-finance-delete]');
+        if (deleteButton) {
+          this.deleteFinancePayment(Number(deleteButton.dataset.financeDelete), deleteButton.dataset.financeSource);
+        }
+      };
+    } catch (err) {
+      summary.textContent = 'Finance data unavailable';
+      table.innerHTML = '<tr><td colspan="9" class="activity-empty">Could not load the finance ledger.</td></tr>';
+      console.error('Failed to load finance:', err);
+    }
+  }
+
+  toggleExpandedView(viewName) {
+    const panel = document.getElementById(viewName === 'activity' ? 'viewActivity' : 'viewFinance');
+    const button = document.getElementById(viewName === 'activity' ? 'expandActivityBtn' : 'expandFinanceBtn');
+    if (!panel || !button) return;
+
+    const expanded = panel.classList.toggle('table-expanded');
+    button.textContent = expanded ? 'Collapse' : 'Expand';
+    button.title = expanded ? 'Return to normal table size' : `Expand ${viewName} table`;
+    button.setAttribute('aria-pressed', String(expanded));
+  }
+
+  openFinancePaymentModal(transactionId, total, currentPaid, source) {
+    document.getElementById('financePaymentId').value = transactionId;
+    document.getElementById('financePaymentSource').value = source;
+    document.getElementById('financePaymentAmount').value = currentPaid;
+    document.getElementById('financePaymentAmount').removeAttribute('max');
+    document.getElementById('financePaymentLimit').textContent = `Amount due: ${this.formatCurrency(total)}. Enter any correction or payment amount.`;
+    this.openModal('modalFinancePayment');
+  }
+
+  async handleFinancePaymentSubmit(event) {
+    event.preventDefault();
+    const id = Number(document.getElementById('financePaymentId').value);
+    const source = document.getElementById('financePaymentSource').value;
+    const amount = Number(document.getElementById('financePaymentAmount').value);
+    await this.editFinancePayment(id, amount, source);
+  }
+
+  async editFinancePayment(transactionId, amountPaid, source = 'plan') {
+    if (!Number.isFinite(amountPaid) || amountPaid < 0) {
+      this.showToast('Enter a valid non-negative amount.', 'danger');
+      return;
+    }
+
+    try {
+      const endpoint = source === 'check_in' ? `/api/attendance/${transactionId}` : `/api/subscriptions/${transactionId}`;
+      const res = await fetch(endpoint, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(source === 'check_in' ? { payment_amount: amountPaid } : { amount_paid: amountPaid })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        this.showToast(data.error || 'Failed to update payment', 'danger');
+        return;
+      }
+      this.closeModal('modalFinancePayment');
+      this.showToast(data.balance > 0 ? 'Partial payment recorded' : 'Payment completed', 'success');
+      this.loadFinance();
+      this.loadDashboardStats();
+    } catch (err) {
+      this.showToast('Network error while updating payment', 'danger');
+    }
+  }
+
+  async deleteFinancePayment(transactionId, source) {
+    if (!confirm('Delete this unpaid or partial payment record? The client profile will be kept.')) return;
+    try {
+      const endpoint = source === 'check_in' ? `/api/attendance/${transactionId}` : `/api/subscriptions/${transactionId}`;
+      const res = await fetch(endpoint, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        this.showToast(data.error || 'Failed to delete payment record', 'danger');
+        return;
+      }
+      this.showToast('Payment record deleted; client data was kept', 'success');
+      this.loadFinance();
+      this.loadDashboardStats();
+    } catch (err) {
+      this.showToast('Network error while deleting payment record', 'danger');
     }
   }
 
@@ -580,7 +1631,7 @@ class GymApp {
             <td>${this.escapeHtml(m.phone)}</td>
             <td>${sub.plan_name ? this.escapeHtml(sub.plan_name) : '<span class="text-muted">None</span>'}</td>
             <td>${expiryDisplay}</td>
-            <td>${sub.payment_status === 'paid' ? '🟢 Paid' : (sub.payment_status === 'unpaid' ? '🔴 Unpaid' : '-')}</td>
+            <td>${sub.payment_status === 'paid' ? 'Paid' : (sub.payment_status === 'unpaid' ? 'Unpaid' : '-')}</td>
             <td><span class="badge ${badgeClass}">${sub.badge}</span></td>
             <td class="text-right">
               <button class="btn btn-sm btn-outline" onclick="app.openMemberDetailModal(${m.id})">Profile</button>
@@ -607,6 +1658,7 @@ class GymApp {
       if (!res.ok) return;
       const member = await res.json();
       this.activeMemberDetailId = memberId;
+      this.activeMemberDetail = member;
 
       document.getElementById('detailMemberName').textContent = member.full_name;
       document.getElementById('detailMemberPhone').textContent = member.phone;
@@ -627,20 +1679,23 @@ class GymApp {
       // Render Subscriptions History Table
       const subsTbody = document.getElementById('detailSubsTableBody');
       if (!member.subscriptions || member.subscriptions.length === 0) {
-        subsTbody.innerHTML = `<tr><td colspan="6" class="text-muted">No subscriptions on record.</td></tr>`;
+        subsTbody.innerHTML = `<tr><td colspan="8" class="text-muted">No subscriptions on record.</td></tr>`;
       } else {
         subsTbody.innerHTML = member.subscriptions.map(s => {
           const isPaid = s.payment_status === 'paid';
+          const amountPaid = Number(s.amount_paid || 0);
+          const balance = Math.max(Number(s.price || 0) - amountPaid, 0);
           return `
             <tr>
               <td><strong>${this.escapeHtml(s.plan_name)}</strong></td>
               <td>${s.start_date}</td>
               <td>${s.end_date}</td>
-              <td>$${s.price.toFixed(2)}</td>
-              <td>${isPaid ? '🟢 Paid' : '🔴 Unpaid'}</td>
+              <td>${this.formatCurrency(s.price)}</td>
+              <td>${this.formatCurrency(amountPaid)}</td>
+              <td class="${balance > 0 ? 'text-warning' : 'text-success'}">${this.formatCurrency(balance)}</td>
+              <td>${isPaid ? 'Paid' : (s.payment_status === 'partial' ? 'Partial' : 'Unpaid')}</td>
               <td>
-                ${!isPaid ? `<button class="btn btn-sm btn-outline" onclick="app.markSubPaid(${s.id}, ${member.id})">Mark Paid</button>` : ''}
-                <button class="btn-undo" onclick="app.deleteSubscription(${s.id}, ${member.id})">Delete</button>
+                ${balance > 0 ? `<span class="text-muted">Manage on Finance</span>` : ''}
               </td>
             </tr>
           `;
@@ -656,7 +1711,7 @@ class GymApp {
           return `
             <tr>
               <td>${a.check_in_time}</td>
-              <td>${a.class_name ? `🏋️ ${this.escapeHtml(a.class_name)}` : 'General Gym'}</td>
+              <td>${a.class_name ? this.escapeHtml(a.class_name) : 'General Gym'}</td>
               <td><span class="badge ${a.status_at_checkin === 'valid' ? 'badge-success' : 'badge-danger'}">${a.status_at_checkin}</span></td>
               <td>${this.escapeHtml(a.notes || '-')}</td>
             </tr>
@@ -675,6 +1730,62 @@ class GymApp {
     const name = document.getElementById('detailMemberName').textContent;
     this.closeModal('modalMemberDetail');
     this.openRenewModal(this.activeMemberDetailId, name);
+  }
+
+  openEditMemberModal() {
+    if (!this.selectedMember && !this.activeMemberDetailId) return;
+    const member = this.selectedMember;
+    const name = document.getElementById('detailMemberName').textContent;
+    document.getElementById('editMemberName').value = member?.full_name || name;
+    document.getElementById('editMemberPhone').value = member?.phone || document.getElementById('detailMemberPhone').textContent;
+    document.getElementById('editMemberEmail').value = member?.email || document.getElementById('detailMemberEmail').textContent.replace(/^None$/, '');
+    document.getElementById('editMemberEmergency').value = member?.emergency_contact || document.getElementById('detailMemberEmergency').textContent.replace(/^None$/, '');
+    document.getElementById('editMemberNotes').value = member?.notes || document.getElementById('detailMemberNotes').textContent.replace(/^None$/, '');
+    document.getElementById('editMemberStatus').value = member?.status || this.activeMemberDetail?.status || 'active';
+    this.openModal('modalEditMember');
+  }
+
+  async handleEditMemberSubmit(e) {
+    e.preventDefault();
+    if (!this.activeMemberDetailId) return;
+
+    const payload = {
+      full_name: document.getElementById('editMemberName').value.trim(),
+      phone: document.getElementById('editMemberPhone').value.trim(),
+      email: document.getElementById('editMemberEmail').value.trim(),
+      emergency_contact: document.getElementById('editMemberEmergency').value.trim(),
+      notes: document.getElementById('editMemberNotes').value.trim(),
+      status: document.getElementById('editMemberStatus').value
+    };
+
+    try {
+      const res = await fetch(`/api/members/${this.activeMemberDetailId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        this.showToast(data.error || 'Failed to update client profile', 'danger');
+        return;
+      }
+
+      this.closeModal('modalEditMember');
+      this.showToast('Client profile updated', 'success');
+      this.loadMembers();
+      await this.openMemberDetailModal(this.activeMemberDetailId);
+      if (this.selectedMember && this.selectedMember.id === this.activeMemberDetailId) {
+        await this.selectMemberForCheckin(this.activeMemberDetailId);
+      }
+    } catch (err) {
+      console.error('Failed to update member:', err);
+      this.showToast('Network error while updating profile', 'danger');
+    }
+  }
+
+  openAlertModalForCurrent() {
+    if (!this.activeMemberDetailId) return;
+    this.openAlertModal(this.activeMemberDetailId, 'expiring_soon');
   }
 
   async markSubPaid(subId, memberId) {
@@ -716,12 +1827,12 @@ class GymApp {
 
   async deleteCurrentMember() {
     if (!this.activeMemberDetailId) return;
-    if (!confirm('Are you sure you want to completely delete this member and all their records?')) return;
+    if (!confirm('Archive this client? Their subscriptions and attendance history will be preserved.')) return;
 
     try {
       const res = await fetch(`/api/members/${this.activeMemberDetailId}`, { method: 'DELETE' });
       if (res.ok) {
-        this.showToast('Member deleted successfully', 'success');
+        this.showToast('Client archived; subscriptions and attendance were preserved', 'success');
         this.closeModal('modalMemberDetail');
         this.loadMembers();
         this.loadDashboardStats();
@@ -746,13 +1857,16 @@ class GymApp {
 
     if (val === 'Monthly All-Access') {
       durationInput.value = 1;
-      priceInput.value = '65.00';
+      priceInput.value = '3500.00';
+    } else if (val === 'Monthly Partial Access') {
+      durationInput.value = 1;
+      priceInput.value = '3000.00';
     } else if (val === '3-Month Pass') {
       durationInput.value = 3;
-      priceInput.value = '175.00';
+      priceInput.value = '10500.00';
     } else if (val === 'Annual Premium Pass') {
       durationInput.value = 12;
-      priceInput.value = '600.00';
+      priceInput.value = '42000.00';
     } else if (val === '10-Session Punchcard') {
       durationInput.value = 3;
       priceInput.value = '90.00';
@@ -778,6 +1892,7 @@ class GymApp {
         plan_name: planName,
         duration_months: Number(formData.get('duration_months') || 1),
         price: Number(formData.get('price') || 0),
+        amount_paid: Number(formData.get('amount_paid') || 0),
         payment_status: formData.get('payment_status') || 'paid'
       };
     }
@@ -835,15 +1950,19 @@ class GymApp {
     if (type === '1month') {
       d.setMonth(d.getMonth() + 1);
       planInput.value = 'Monthly All-Access';
-      priceInput.value = '65.00';
+      priceInput.value = '3500.00';
+    } else if (type === '1month-partial') {
+      d.setMonth(d.getMonth() + 1);
+      planInput.value = 'Monthly Partial Access';
+      priceInput.value = '3000.00';
     } else if (type === '3months') {
       d.setMonth(d.getMonth() + 3);
       planInput.value = '3-Month Pass';
-      priceInput.value = '175.00';
+      priceInput.value = '10500.00';
     } else if (type === '1year') {
       d.setFullYear(d.getFullYear() + 1);
       planInput.value = 'Annual Premium Pass';
-      priceInput.value = '600.00';
+      priceInput.value = '42000.00';
     }
 
     const year = d.getFullYear();
@@ -863,6 +1982,7 @@ class GymApp {
       start_date: formData.get('start_date'),
       end_date: formData.get('end_date'),
       price: Number(formData.get('price') || 0),
+      amount_paid: Number(formData.get('amount_paid') || 0),
       payment_status: formData.get('payment_status'),
       notes: formData.get('notes')
     };
@@ -919,7 +2039,7 @@ class GymApp {
       if (!classes || classes.length === 0) {
         container.innerHTML = `
           <div class="search-empty-state" style="grid-column: 1 / -1;">
-            <div class="empty-icon">📅</div>
+            <div class="empty-label">No classes</div>
             <p>No classes scheduled for this day. Click "+ Add Class" to create one.</p>
           </div>
         `;
@@ -941,9 +2061,9 @@ class GymApp {
             </div>
 
             <div>
-              <div class="class-instructor">👤 Instructor: <strong>${this.escapeHtml(c.instructor)}</strong></div>
+              <div class="class-instructor">Instructor: <strong>${this.escapeHtml(c.instructor)}</strong></div>
               <div class="class-meta" style="margin-top:8px;">
-                <span>📍 ${this.escapeHtml(c.room || 'General Studio')}</span>
+                <span>Room: ${this.escapeHtml(c.room || 'General Studio')}</span>
                 <span>Max: ${c.capacity} members</span>
               </div>
             </div>
@@ -1059,6 +2179,7 @@ class GymApp {
             <td>${m.end_date}</td>
             <td><span class="badge badge-warning">${m.days_left} days</span></td>
             <td class="text-right">
+              <button class="btn btn-sm btn-outline" onclick="app.openAlertModal(${m.id}, 'expiring_soon')">Alert</button>
               <button class="btn btn-sm btn-primary" onclick="app.openRenewModal(${m.id}, '${this.escapeHtml(m.full_name)}')">Renew</button>
             </td>
           </tr>
@@ -1084,6 +2205,7 @@ class GymApp {
               <td>${sub.end_date || '-'}</td>
               <td><span class="badge badge-danger">${sub.days_expired} days</span></td>
               <td class="text-right">
+                <button class="btn btn-sm btn-outline" onclick="app.openAlertModal(${m.id}, 'expired')">Alert</button>
                 <button class="btn btn-sm btn-primary" onclick="app.openRenewModal(${m.id}, '${this.escapeHtml(m.full_name)}')">Renew</button>
               </td>
             </tr>
@@ -1112,8 +2234,8 @@ class GymApp {
     const container = document.getElementById('toastContainer');
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
-    const icon = type === 'success' ? '✓' : (type === 'warning' ? '⚠️' : '✕');
-    toast.innerHTML = `<span>${icon}</span> <span>${this.escapeHtml(message)}</span>`;
+    const status = type === 'success' ? 'Success' : (type === 'warning' ? 'Warning' : 'Error');
+    toast.innerHTML = `<strong>${status}</strong> <span>${this.escapeHtml(message)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -1121,6 +2243,10 @@ class GymApp {
       toast.style.transition = 'opacity 0.3s ease';
       setTimeout(() => toast.remove(), 300);
     }, 3500);
+  }
+
+  formatCurrency(amount) {
+    return `KSh ${Number(amount || 0).toFixed(2)}`;
   }
 
   escapeHtml(str) {
@@ -1136,4 +2262,5 @@ class GymApp {
 
 // Global App Instance
 const app = new GymApp();
+window.app = app;
 window.addEventListener('DOMContentLoaded', () => app.init());

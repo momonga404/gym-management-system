@@ -3,21 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Gym Management System - Front Desk</title>
+  <title>Gymnast</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="star-border.css">
+  <link rel="stylesheet" href="card-nav.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
 </head>
 <body>
   <div class="app-layout">
     <!-- Top Bar -->
     <header class="top-bar">
       <div class="brand-section">
-        <div class="gym-logo">🏋️</div>
-        <div>
-          <h1 class="gym-title">XTREME GYM</h1>
-          <span class="gym-subtitle">Front-Desk Management Station</span>
+        <div class="gym-logo" id="gymLogoWrap" aria-label="Gym logo">
+          <img id="gymLogoImage" class="gym-logo-image" alt="Gym logo" style="display:none;" />
+          <svg id="gymLogoFallback" class="gym-logo-mark" viewBox="0 0 220 220" role="img" aria-label="Gym initials logo artwork">
+            <defs>
+              <linearGradient id="logoMetal" x1="0%" x2="100%" y1="0%" y2="100%">
+                <stop offset="0%" stop-color="#3e3e3e"/>
+                <stop offset="45%" stop-color="#0e0e0e"/>
+                <stop offset="100%" stop-color="#4d4d4d"/>
+              </linearGradient>
+            </defs>
+
+            <circle cx="110" cy="110" r="92" fill="#111111"/>
+            <circle cx="110" cy="110" r="82" fill="none" stroke="#ff4ea6" stroke-width="5"/>
+
+            <g fill="url(#logoMetal)">
+              <rect x="52" y="56" width="18" height="108" rx="6"/>
+              <rect x="64" y="86" width="48" height="18" rx="6"/>
+              <rect x="122" y="56" width="18" height="108" rx="6"/>
+              <rect x="136" y="86" width="48" height="18" rx="6"/>
+            </g>
+
+            <g fill="#f4f4f4" font-family="Arial, Helvetica, sans-serif" font-weight="900" text-anchor="middle">
+              <text x="110" y="128" font-size="58">G</text>
+            </g>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 class="gym-title"><a class="gym-title-link" id="gymTitle" href="#gym-profile" onclick="app.openGymSettingsModal(false); return false;">GYMNAST</a></h1>
+          <span class="gym-subtitle" id="gymSubtitle">Loading gym profile...</span>
         </div>
       </div>
 
@@ -37,33 +64,192 @@
         </div>
       </div>
 
-      <!-- Live Clock -->
-      <div class="clock-section">
-        <div class="clock-time" id="liveTime">00:00:00</div>
-        <div class="clock-date" id="liveDate">Loading date...</div>
+      <!-- Right Header Actions & Live Clock -->
+      <div class="header-right-actions">
+        <button class="btn btn-sm btn-outline header-settings-btn" onclick="app.openGymSettingsModal(false)" title="Gym Profile & Contact Settings">
+          Gym Profile
+        </button>
+        <div class="clock-section">
+          <div class="clock-time" id="liveTime">00:00:00</div>
+          <div class="clock-date" id="liveDate">Loading date...</div>
+        </div>
       </div>
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="checkin" onclick="app.switchTab('checkin')">
-        ⚡ Fast Check-In
+    <nav class="nav-tabs" aria-label="Main navigation" data-sidebar>
+      <button class="nav-collapse-toggle" type="button" data-nav-toggle aria-label="Collapse navigation" aria-expanded="true" title="Collapse navigation">
+        <span aria-hidden="true">‹</span>
+      </button>
+      <button class="nav-tab active" data-tab="overview" onclick="app.switchTab('overview')">
+        <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Overview</span>
+      </button>
+      <button class="nav-tab" data-tab="checkin" onclick="app.switchTab('checkin')">
+        <span class="nav-icon" aria-hidden="true">↗</span><span class="nav-label">Check-in</span>
       </button>
       <button class="nav-tab" data-tab="members" onclick="app.switchTab('members')">
-        👥 Members & Subscriptions
+        <span class="nav-icon" aria-hidden="true">M</span><span class="nav-label">Members</span>
       </button>
       <button class="nav-tab" data-tab="classes" onclick="app.switchTab('classes')">
-        📅 Class Timetable
+        <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Classes</span>
       </button>
       <button class="nav-tab" data-tab="renewals" onclick="app.switchTab('renewals')">
-        ⚠️ Renewals & Alerts
+        <span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">Renewals</span>
+      </button>
+      <button class="nav-tab" data-tab="activity" onclick="app.switchTab('activity')">
+        <span class="nav-icon" aria-hidden="true">≋</span><span class="nav-label">Activity</span>
+      </button>
+      <button class="nav-tab" data-tab="finance" onclick="app.switchTab('finance')">
+        <span class="nav-icon" aria-hidden="true">＄</span><span class="nav-label">Finance</span>
       </button>
     </nav>
 
     <!-- Main Views Container -->
     <main class="main-content">
+      <section id="viewOverview" class="view-panel active">
+        <div class="overview-heading">
+          <div>
+            <p class="eyebrow">GYM OPERATIONS</p>
+            <h2>Overview</h2>
+            <p class="text-muted" id="overviewDateLabel">Your front desk at a glance</p>
+          </div>
+          <div class="card-nav-container" data-card-nav>
+            <nav class="card-nav" aria-label="Quick access">
+              <div class="card-nav-top">
+                <button class="card-nav-menu" type="button" aria-label="Open quick access menu" aria-expanded="false" aria-controls="cardNavContent">
+                  <span class="card-nav-menu-line"></span>
+                  <span class="card-nav-menu-line"></span>
+                </button>
+                <div class="card-nav-logo-container"><span class="card-nav-brand">QUICK ACCESS</span></div>
+              </div>
+              <div class="card-nav-content" id="cardNavContent" aria-hidden="true">
+                <section class="card-nav-card" style="--card-bg:#242b20;--card-text:#f1f3ec">
+                  <h3>Members</h3>
+                  <a class="card-nav-link" href="#members" data-card-nav-tab="members">
+                    <span class="quick-access-label">Member directory</span>
+                    <strong class="quick-access-number" id="quickAccessActiveMembers">—</strong>
+                    <span class="quick-access-info">Active members</span>
+                  </a>
+                  <a class="card-nav-link" href="#renewals" data-card-nav-tab="renewals">
+                    <span class="quick-access-label">Renewals and alerts</span>
+                    <strong class="quick-access-number" id="quickAccessRenewals">—</strong>
+                    <span class="quick-access-info">Due within 7 days</span>
+                  </a>
+                </section>
+                <section class="card-nav-card" style="--card-bg:#202924;--card-text:#f1f3ec">
+                  <h3>Front desk</h3>
+                  <a class="card-nav-link" href="#checkin" data-card-nav-tab="checkin">
+                    <span class="quick-access-label">Fast check-in</span>
+                    <strong class="quick-access-number" id="quickAccessCheckins">—</strong>
+                    <span class="quick-access-info">Check-ins today</span>
+                  </a>
+                  <a class="card-nav-link" href="#classes" data-card-nav-tab="classes">
+                    <span class="quick-access-label">Class timetable</span>
+                    <strong class="quick-access-number" id="quickAccessClasses">—</strong>
+                    <span class="quick-access-info">Sessions today</span>
+                  </a>
+                </section>
+                <section class="card-nav-card" style="--card-bg:#2a2b21;--card-text:#f1f3ec">
+                  <h3>Reports</h3>
+                  <a class="card-nav-link" href="#finance" data-card-nav-tab="finance">
+                    <span class="quick-access-label">Finance ledger</span>
+                    <strong class="quick-access-number" id="quickAccessFinance">—</strong>
+                    <span class="quick-access-info">Collected this month</span>
+                  </a>
+                  <a class="card-nav-link" href="#activity" data-card-nav-tab="activity">
+                    <span class="quick-access-label">Activity log</span>
+                    <strong class="quick-access-number" id="quickAccessActivity">—</strong>
+                    <span class="quick-access-info">Events today</span>
+                  </a>
+                </section>
+              </div>
+            </nav>
+          </div>
+          <button class="btn btn-primary" data-star-border data-star-border-color="#d9ff79" data-star-border-speed="5s" data-star-border-thickness="1" data-star-border-background="#1b1e1b" data-star-border-text="#f1f3ec" data-star-border-static="#465332" onclick="app.switchTab('checkin')"><span aria-hidden="true">＋</span> New check-in</button>
+        </div>
+        <div class="overview-metrics">
+          <button class="overview-metric" onclick="app.switchTab('members')">
+            <span class="overview-metric-label">Total members</span>
+            <strong id="overviewTotalMembers">—</strong>
+            <span class="overview-metric-note">Registered member profiles</span>
+          </button>
+          <button class="overview-metric metric-green" onclick="app.setMemberFilter('active'); app.switchTab('members')">
+            <span class="overview-metric-label">Active memberships</span>
+            <strong id="overviewMembers">—</strong>
+            <span class="overview-metric-note">Current paid access</span>
+          </button>
+          <button class="overview-metric metric-amber" onclick="app.switchTab('renewals')">
+            <span class="overview-metric-label">Members at risk</span>
+            <strong id="overviewAtRisk">—</strong>
+            <span class="overview-metric-note">Expiring, expired, or unpaid</span>
+          </button>
+          <button class="overview-metric metric-blue" onclick="app.switchTab('finance')">
+            <span class="overview-metric-label">Monthly revenue growth</span>
+            <strong id="overviewRevenueGrowth">—</strong>
+            <span class="overview-metric-note" id="overviewRevenueGrowthNote">Compared with previous month</span>
+          </button>
+        </div>
+        <div class="overview-dashboard-grid">
+          <section class="card overview-trend dashboard-panel-wide">
+            <div class="panel-header">
+              <div><p class="eyebrow">PERFORMANCE TREND</p><h2>Check-ins over the last 7 days</h2></div>
+              <button class="btn btn-sm btn-outline" onclick="app.switchTab('checkin')">Attendance log</button>
+            </div>
+            <div id="overviewAttendanceChart" class="attendance-chart" role="list" aria-label="Check-ins by day over the last seven days"></div>
+          </section>
+          <section class="card dashboard-panel">
+            <div class="panel-header">
+              <div><p class="eyebrow">MEMBERSHIP HEALTH</p><h2>Risk distribution</h2></div>
+            </div>
+            <div id="overviewRiskChart" class="risk-distribution">
+              <div id="overviewRiskDonut" class="risk-donut" role="img" aria-label="Membership distribution chart">
+                <div class="risk-donut-center"><strong id="overviewRiskTotal">—</strong><span>members</span></div>
+              </div>
+              <div id="overviewRiskLegend" class="risk-legend"></div>
+            </div>
+          </section>
+          <section class="card dashboard-panel">
+            <div class="panel-header">
+              <div><p class="eyebrow">CLASS UTILIZATION</p><h2>System capacity</h2></div>
+              <button class="btn btn-sm btn-outline" onclick="app.switchTab('classes')">Timetable</button>
+            </div>
+            <div id="overviewCapacity" class="capacity-list"></div>
+          </section>
+          <section class="card dashboard-panel">
+            <div class="panel-header">
+              <div><p class="eyebrow">ATTENDANCE PATTERNS</p><h2>Activity heatmap</h2></div>
+            </div>
+            <div id="overviewHeatmap" class="activity-heatmap" role="img" aria-label="Check-ins by weekday and two-hour time block over the last 30 days"></div>
+            <div class="heatmap-scale"><span>Fewer check-ins</span><span class="heatmap-scale-swatches" aria-hidden="true"></span><span>More</span></div>
+          </section>
+          <section class="card dashboard-panel dashboard-panel-wide">
+            <div class="panel-header">
+              <div><p class="eyebrow">MEMBERSHIP MIX</p><h2>Plan comparison</h2></div>
+              <button class="btn btn-sm btn-outline" onclick="app.switchTab('members')">Member directory</button>
+            </div>
+            <div id="overviewPlanMix" class="plan-mix-list"></div>
+          </section>
+        </div>
+        <div class="overview-panels">
+          <section class="card overview-list-panel">
+            <div class="panel-header">
+              <div><p class="eyebrow">SCHEDULE</p><h2>Today's classes</h2></div>
+              <button class="btn btn-sm btn-outline" onclick="app.switchTab('classes')">View timetable <span aria-hidden="true">↗</span></button>
+            </div>
+            <div id="overviewClasses" class="overview-list"></div>
+          </section>
+          <section class="card overview-list-panel">
+            <div class="panel-header">
+              <div><p class="eyebrow">MEMBERSHIPS</p><h2>Coming up for renewal</h2></div>
+              <button class="btn btn-sm btn-outline" onclick="app.switchTab('renewals')">All renewals <span aria-hidden="true">↗</span></button>
+            </div>
+            <div id="overviewRenewalList" class="overview-list"></div>
+          </section>
+        </div>
+      </section>
+
       <!-- 1. FAST CHECK-IN VIEW -->
-      <section id="viewCheckin" class="view-panel active">
+      <section id="viewCheckin" class="view-panel">
         <div class="checkin-grid">
           <!-- Left Column: Search & Action -->
           <div class="checkin-main-panel card">
@@ -73,7 +259,6 @@
             </div>
 
             <div class="search-box-wrapper">
-              <span class="search-icon">🔍</span>
               <input 
                 type="text" 
                 id="checkinSearchInput" 
@@ -82,7 +267,7 @@
                 autocomplete="off"
                 autofocus
               >
-              <button class="btn-clear" id="checkinClearBtn" onclick="app.clearCheckinSearch()">✕</button>
+              <button class="btn-clear" id="checkinClearBtn" onclick="app.clearCheckinSearch()">Clear</button>
             </div>
 
             <!-- Optional Class Selector for Check-in -->
@@ -95,12 +280,41 @@
             </div>
 
             <!-- Live Search Results / Selection Card -->
-            <div id="checkinResultsContainer" class="checkin-results">
-              <div class="search-empty-state">
-                <div class="empty-icon">👈</div>
-                <p>Start typing a member's name or phone number to check them in.</p>
+            <div id="checkinResultsContainer" class="checkin-results"></div>
+
+            <form id="guestCheckinForm" class="guest-checkin-form" onsubmit="app.handleGuestCheckin(event)">
+              <div class="guest-checkin-heading">
+                <div>
+                  <h3>New non-member visit</h3>
+                  <p>Register the client and check them in together.</p>
+                </div>
+                <span class="badge badge-muted">Guest / Day Pass</span>
               </div>
-            </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="guestFullName">Client name *</label>
+                  <input type="text" id="guestFullName" class="form-input" required placeholder="e.g. Alex Morgan">
+                </div>
+                <div class="form-group">
+                  <label for="guestPhone">Phone number *</label>
+                  <input type="tel" id="guestPhone" class="form-input" required pattern="(?:\+254\s[17][0-9]{8}|0[17][0-9]{8})" maxlength="14" placeholder="0700123456 or +254 700123456">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="guestPaymentAmount">Payment collected (KSh)</label>
+                  <input type="number" id="guestPaymentAmount" class="form-input" min="0" step="0.01" value="0" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                  <label for="guestAccessType">Access type</label>
+                  <select id="guestAccessType" class="form-select">
+                    <option value="full">All gym access - KSh 200</option>
+                    <option value="partial">Partial gym access - KSh 150</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">+ Register & Check In Guest</button>
+            </form>
 
             <!-- Active Selected Member Card (Appears when member selected or exact match) -->
             <div id="checkinActionCard" class="checkin-action-card hidden">
@@ -130,7 +344,6 @@
         <div class="card full-height-card">
           <div class="table-toolbar">
             <div class="search-box-wrapper compact">
-              <span class="search-icon">🔍</span>
               <input 
                 type="text" 
                 id="membersSearchInput" 
@@ -212,7 +425,7 @@
           <div class="card">
             <div class="panel-header">
               <div class="title-with-badge">
-                <h2>⚠️ Expiring in Next 7 Days</h2>
+                <h2> Expiring in Next 7 Days</h2>
                 <span class="badge badge-warning" id="alertExpiringCount">0</span>
               </div>
               <p class="text-muted">Proactively notify or renew these members at front desk</p>
@@ -240,7 +453,7 @@
           <div class="card">
             <div class="panel-header">
               <div class="title-with-badge">
-                <h2>🔴 Lapsed / Expired Subscriptions</h2>
+                <h2> Lapsed / Expired Subscriptions</h2>
                 <span class="badge badge-danger" id="alertExpiredCount">0</span>
               </div>
               <p class="text-muted">Members who need renewal to regain active gym access</p>
@@ -265,7 +478,162 @@
           </div>
         </div>
       </section>
+
+      <!-- 5. ACTIVITY LOG VIEW -->
+      <section id="viewActivity" class="view-panel">
+        <div class="card full-height-card">
+          <div class="panel-header activity-heading">
+            <div>
+              <h2>Every Gym Entry</h2>
+              <p class="text-muted">Logins, registrations, check-ins, overrides, and renewals</p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm btn-outline" onclick="app.toggleExpandedView('activity')" id="expandActivityBtn" title="Expand activity table">Expand</button>
+              <button class="btn btn-sm btn-outline" onclick="app.loadActivity()">Refresh</button>
+            </div>
+          </div>
+
+          <div class="activity-filters">
+            <div class="search-box-wrapper compact">
+              <input type="search" id="activitySearchInput" class="search-input" placeholder="Search member or event...">
+            </div>
+            <select id="activityTypeFilter" class="form-select">
+              <option value="">All events</option>
+              <option value="login">Logins</option>
+              <option value="registration">Registrations</option>
+              <option value="check_in">Check-ins</option>
+              <option value="override">Overrides</option>
+              <option value="renewal">Renewals</option>
+            </select>
+            <label class="activity-date-filter">From <input type="date" id="activityFromDate" class="form-input"></label>
+            <label class="activity-date-filter">To <input type="date" id="activityToDate" class="form-input"></label>
+            <button class="btn btn-primary" onclick="app.loadActivity()">Apply</button>
+          </div>
+
+          <div class="activity-summary" id="activitySummary">Loading activity...</div>
+          <div class="table-responsive activity-table-wrap">
+            <table class="data-table activity-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Event</th>
+                  <th>Member</th>
+                  <th>Details</th>
+                  <th class="text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody id="activityTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. FINANCE VIEW -->
+      <section id="viewFinance" class="view-panel">
+        <div class="card full-height-card">
+          <div class="panel-header finance-heading">
+            <div>
+              <h2>Gym Finances</h2>
+              <p class="text-muted">Subscription payments, check-in charges, and outstanding balances</p>
+            </div>
+            <div class="panel-actions">
+              <button class="btn btn-sm btn-outline" id="financeChartToggle" type="button" aria-expanded="false" aria-controls="financeChartPanel" onclick="app.toggleFinanceChart()">View chart</button>
+              <button class="btn btn-sm btn-outline" onclick="app.toggleExpandedView('finance')" id="expandFinanceBtn" title="Expand finance table">Expand</button>
+              <button class="btn btn-sm btn-outline" onclick="app.loadFinance()">Refresh</button>
+            </div>
+          </div>
+
+          <div class="finance-filters">
+            <label class="activity-date-filter">From <input type="date" id="financeFromDate" class="form-input"></label>
+            <label class="activity-date-filter">To <input type="date" id="financeToDate" class="form-input"></label>
+            <button class="btn btn-primary" onclick="app.loadFinance()">Apply</button>
+            <span class="finance-note">Gross includes paid subscriptions and check-ins</span>
+          </div>
+
+          <div class="finance-metrics" id="financeMetrics">
+            <div class="finance-metric finance-metric-primary"><span>Today</span><strong>KSh 0.00</strong></div>
+            <div class="finance-metric"><span>This month</span><strong>KSh 0.00</strong></div>
+            <div class="finance-metric"><span>This year</span><strong>KSh 0.00</strong></div>
+            <div class="finance-metric"><span>Outstanding</span><strong>KSh 0.00</strong></div>
+          </div>
+
+          <section id="financeChartPanel" class="finance-chart-panel hidden" aria-label="Financial status chart">
+            <div class="finance-chart-toolbar">
+              <div class="chart-control-group" role="group" aria-label="Chart period">
+                <button type="button" class="chart-control active" data-finance-period="daily" aria-pressed="true" onclick="app.setFinanceChartPeriod('daily')">Daily</button>
+                <button type="button" class="chart-control" data-finance-period="monthly" aria-pressed="false" onclick="app.setFinanceChartPeriod('monthly')">Monthly</button>
+                <button type="button" class="chart-control" data-finance-period="annual" aria-pressed="false" onclick="app.setFinanceChartPeriod('annual')">Annual</button>
+              </div>
+              <div class="chart-period-picker">
+                <label class="sr-only" for="financeChartDate">Choose day</label>
+                <input id="financeChartDate" class="form-input chart-date-input" type="date" aria-label="Choose day" onchange="app.setFinanceChartDate()">
+                <label class="sr-only" for="financeChartMonth">Choose month</label>
+                <input id="financeChartMonth" class="form-input chart-date-input hidden" type="month" aria-label="Choose month" onchange="app.setFinanceChartDate()">
+                <label class="sr-only" for="financeChartYear">Choose year</label>
+                <input id="financeChartYear" class="form-input chart-date-input hidden" type="number" min="1900" step="1" aria-label="Choose year" onchange="app.setFinanceChartDate()">
+              </div>
+              <div class="chart-control-group" role="group" aria-label="Chart style">
+                <button type="button" class="chart-control active" data-finance-chart="bar" aria-pressed="true" onclick="app.setFinanceChartType('bar')">Bar</button>
+                <button type="button" class="chart-control" data-finance-chart="line" aria-pressed="false" onclick="app.setFinanceChartType('line')">Line</button>
+              </div>
+            </div>
+            <div class="finance-chart-legend" aria-hidden="true">
+              <span class="legend-received">Received</span>
+              <span class="legend-outstanding">Outstanding</span>
+            </div>
+            <p id="financeChartSummary" class="finance-chart-summary" aria-live="polite"></p>
+            <div class="finance-chart-scroll">
+              <svg id="financeChartSvg" viewBox="0 0 840 280" role="img" aria-label="Financial status chart"></svg>
+            </div>
+          </section>
+
+          <div class="finance-summary" id="financeSummary">Loading payment ledger...</div>
+          <div class="table-responsive activity-table-wrap">
+            <table class="data-table finance-table">
+              <thead>
+                <tr>
+                  <th>Payment Date</th>
+                  <th>Member</th>
+                  <th>Source / Plan</th>
+                  <th>Membership Period</th>
+                  <th>Payment</th>
+                  <th class="text-right">Total</th>
+                  <th class="text-right">Paid</th>
+                  <th class="text-right">Balance</th>
+                  <th class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="financeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
+  </div>
+
+  <div id="modalFinancePayment" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit Payment</h3>
+        <button class="modal-close" type="button" onclick="app.closeModal('modalFinancePayment')">Close</button>
+      </div>
+      <form id="financePaymentForm" class="renew-form">
+        <div class="modal-body">
+          <p class="text-muted" id="financePaymentDescription">Update the total amount paid so far.</p>
+          <input type="hidden" id="financePaymentId">
+          <input type="hidden" id="financePaymentSource">
+          <div class="form-group">
+            <label for="financePaymentAmount">Total amount paid so far (KSh)</label>
+            <input type="number" id="financePaymentAmount" class="form-input" min="0" step="0.01" required>
+            <small class="form-hint" id="financePaymentLimit"></small>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modalFinancePayment')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save payment</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- MODALS CONTAINER -->
@@ -275,9 +643,9 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3>Register New Member</h3>
-        <button class="modal-close" onclick="app.closeModal('modalNewMember')">✕</button>
+        <button class="modal-close" onclick="app.closeModal('modalNewMember')">Close</button>
       </div>
-      <form id="newMemberForm" onsubmit="app.handleNewMemberSubmit(event)">
+      <form id="newMemberForm" class="renew-form" onsubmit="app.handleNewMemberSubmit(event)">
         <div class="modal-body">
           <div class="form-row">
             <div class="form-group">
@@ -286,7 +654,7 @@
             </div>
             <div class="form-group">
               <label>Phone Number *</label>
-              <input type="text" name="phone" class="form-input" required placeholder="e.g. 555-0199">
+              <input type="tel" name="phone" class="form-input" required pattern="(?:\+254\s[17][0-9]{8}|0[17][0-9]{8})" maxlength="14" placeholder="e.g. 0700123456 or +254 700123456" title="Use a Kenyan mobile number, for example 0700123456 or +254 700123456">
             </div>
           </div>
 
@@ -297,7 +665,7 @@
             </div>
             <div class="form-group">
               <label>Emergency Contact</label>
-              <input type="text" name="emergency_contact" class="form-input" placeholder="e.g. 555-9988 (Parent)">
+              <input type="tel" name="emergency_contact" class="form-input" placeholder="e.g. +254 711123456 (Parent)">
             </div>
           </div>
 
@@ -314,10 +682,11 @@
               <label>Plan Type</label>
               <select name="plan_name" id="newMemberPlanSelect" class="form-select" onchange="app.handleNewMemberPlanChange()">
                 <option value="">No Plan (Add Later)</option>
-                <option value="Monthly All-Access">Monthly All-Access ($65)</option>
-                <option value="3-Month Pass">3-Month Pass ($175)</option>
-                <option value="Annual Premium Pass">Annual Premium Pass ($600)</option>
-                <option value="10-Session Punchcard">10-Session Punchcard ($90)</option>
+                <option value="Monthly All-Access">Monthly All-Access (KSh 3500)</option>
+                <option value="Monthly Partial Access">Monthly Partial Access (KSh 3000)</option>
+                <option value="3-Month Pass">3-Month Pass (KSh 10500)</option>
+                <option value="Annual Premium Pass">Annual Premium Pass (KSh 42000)</option>
+                <option value="10-Session Punchcard">10-Session Punchcard (KSh 90)</option>
                 <option value="Custom">Custom Plan...</option>
               </select>
             </div>
@@ -329,16 +698,21 @@
 
           <div class="form-row" id="newMemberPricingRow">
             <div class="form-group">
-              <label>Price ($)</label>
-              <input type="number" step="0.01" name="price" id="newMemberPrice" class="form-input" value="65.00">
+              <label>Price (KSh)</label>
+              <input type="number" step="0.01" name="price" id="newMemberPrice" class="form-input" value="3500.00">
             </div>
             <div class="form-group">
               <label>Payment Status</label>
               <select name="payment_status" class="form-select">
                 <option value="paid">Paid Now</option>
+                <option value="partial">Partial Payment</option>
                 <option value="unpaid">Unpaid / Pay Later</option>
               </select>
             </div>
+          </div>
+          <div class="form-group">
+            <label>Amount Paid Now (KSh)</label>
+            <input type="number" step="0.01" min="0" name="amount_paid" class="form-input" value="0.00">
           </div>
         </div>
         <div class="modal-footer">
@@ -357,7 +731,7 @@
           <h3 id="detailMemberName">Member Details</h3>
           <span id="detailMemberStatusBadge" class="badge">Active</span>
         </div>
-        <button class="modal-close" onclick="app.closeModal('modalMemberDetail')">✕</button>
+        <button class="modal-close" onclick="app.closeModal('modalMemberDetail')">Close</button>
       </div>
 
       <div class="modal-body detail-modal-body">
@@ -385,7 +759,10 @@
         <div class="detail-section">
           <div class="section-header-inline">
             <h4>Membership Subscriptions</h4>
-            <button class="btn btn-sm btn-primary" onclick="app.openRenewModalForCurrent()">+ Renew / Add Plan</button>
+            <div style="display:flex; gap:8px;">
+              <button class="btn btn-sm btn-outline" onclick="app.openAlertModalForCurrent()">Send Alert</button>
+              <button class="btn btn-sm btn-primary" onclick="app.openRenewModalForCurrent()">+ Renew / Add Plan</button>
+            </div>
           </div>
           <div class="table-responsive">
             <table class="data-table compact-table">
@@ -394,7 +771,9 @@
                   <th>Plan</th>
                   <th>Start Date</th>
                   <th>End Date</th>
-                  <th>Price</th>
+                  <th>Total</th>
+                  <th>Paid</th>
+                  <th>Balance</th>
                   <th>Payment</th>
                   <th>Action</th>
                 </tr>
@@ -428,9 +807,59 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-danger btn-sm" onclick="app.deleteCurrentMember()">Delete Member</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="app.deleteCurrentMember()">Delete Client</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="app.openEditMemberModal()">Edit Profile</button>
         <button type="button" class="btn btn-outline" onclick="app.closeModal('modalMemberDetail')">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Member Profile -->
+  <div id="modalEditMember" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Edit Client Profile</h3>
+        <button class="modal-close" onclick="app.closeModal('modalEditMember')">Close</button>
+      </div>
+      <form id="editMemberForm" onsubmit="app.handleEditMemberSubmit(event)">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="editMemberName">Full Name *</label>
+              <input type="text" id="editMemberName" class="form-input" required>
+            </div>
+            <div class="form-group">
+              <label for="editMemberPhone">Phone Number *</label>
+              <input type="tel" id="editMemberPhone" class="form-input" required pattern="(?:\+254\s[17][0-9]{8}|0[17][0-9]{8})" maxlength="14" placeholder="0700123456 or +254 700123456">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="editMemberEmail">Email Address</label>
+              <input type="email" id="editMemberEmail" class="form-input">
+            </div>
+            <div class="form-group">
+              <label for="editMemberEmergency">Emergency Contact</label>
+              <input type="text" id="editMemberEmergency" class="form-input">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="editMemberNotes">Notes / Health Info</label>
+            <input type="text" id="editMemberNotes" class="form-input">
+          </div>
+          <div class="form-group">
+            <label for="editMemberStatus">Client Status</label>
+            <select id="editMemberStatus" class="form-select">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="app.closeModal('modalEditMember')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Profile</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -439,9 +868,9 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3>Renew / Add Membership</h3>
-        <button class="modal-close" onclick="app.closeModal('modalRenewSubscription')">✕</button>
+        <button class="modal-close" onclick="app.closeModal('modalRenewSubscription')">Close</button>
       </div>
-      <form id="renewForm" onsubmit="app.handleRenewSubmit(event)">
+      <form id="renewForm" class="renew-form" onsubmit="app.handleRenewSubmit(event)">
         <input type="hidden" id="renewMemberId" name="member_id">
         <div class="modal-body">
           <div class="renew-member-banner" id="renewMemberBanner">
@@ -451,9 +880,10 @@
           <!-- Quick Presets -->
           <label>Quick Preset Options:</label>
           <div class="preset-buttons">
-            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('1month')">+1 Month ($65)</button>
-            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('3months')">+3 Months ($175)</button>
-            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('1year')">+1 Year ($600)</button>
+            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('1month')">+1 Month (KSh 3500)</button>
+            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('1month-partial')">+1 Month Partial (KSh 3000)</button>
+            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('3months')">+3 Months (KSh 10500)</button>
+            <button type="button" class="btn-preset" onclick="app.applyRenewPreset('1year')">+1 Year (KSh 42000)</button>
           </div>
 
           <div class="form-group">
@@ -474,16 +904,21 @@
 
           <div class="form-row">
             <div class="form-group">
-              <label>Price ($)</label>
-              <input type="number" step="0.01" name="price" id="renewPrice" class="form-input" value="65.00">
+              <label>Price (KSh)</label>
+              <input type="number" step="0.01" name="price" id="renewPrice" class="form-input" value="3500.00">
             </div>
             <div class="form-group">
               <label>Payment Status</label>
               <select name="payment_status" id="renewPaymentStatus" class="form-select">
                 <option value="paid">Paid</option>
+                <option value="partial">Partial</option>
                 <option value="unpaid">Unpaid</option>
               </select>
             </div>
+          </div>
+          <div class="form-group">
+            <label>Amount Paid Now (KSh)</label>
+            <input type="number" step="0.01" min="0" name="amount_paid" id="renewAmountPaid" class="form-input" value="0.00">
           </div>
 
           <div class="form-group">
@@ -504,9 +939,9 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modalClassTitle">Add Scheduled Class</h3>
-        <button class="modal-close" onclick="app.closeModal('modalClass')">✕</button>
+        <button class="modal-close" onclick="app.closeModal('modalClass')">Close</button>
       </div>
-      <form id="classForm" onsubmit="app.handleClassSubmit(event)">
+      <form id="classForm" class="renew-form" onsubmit="app.handleClassSubmit(event)">
         <input type="hidden" id="classEditId" name="class_id">
         <div class="modal-body">
           <div class="form-row">
@@ -563,9 +998,141 @@
     </div>
   </div>
 
+  <!-- Modal: Gym Profile Registration / Settings -->
+  <div id="modalGymSettings" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="gymSettingsTitle">Register Gym Details</h3>
+        <button id="gymSettingsCloseBtn" class="modal-close" onclick="app.closeModal('modalGymSettings')">Close</button>
+      </div>
+      <form id="gymSettingsForm" onsubmit="app.handleGymSettingsSubmit(event)">
+        <div class="modal-body">
+          <div class="setup-welcome-banner" id="gymSettingsBanner">
+            ℹ️ <strong>Gymnast Setup:</strong> Register your gym's official name, contact phone number, and email. These credentials will be displayed across the reception station and automatically inserted into client reminder alerts.
+          </div>
+
+          <div class="form-group">
+            <label>Official Gym Name *</label>
+            <input type="text" name="gym_name" id="settingsGymName" class="form-input" required placeholder="e.g. Iron & Oak Fitness, Apex Gym">
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Front-Desk Phone Number *</label>
+              <input type="text" name="gym_phone" id="settingsGymPhone" class="form-input" required placeholder="e.g. +1 555-0199">
+            </div>
+            <div class="form-group">
+              <label>Official Contact / Alert Email *</label>
+              <input type="email" name="gym_email" id="settingsGymEmail" class="form-input" required placeholder="e.g. frontdesk@apexfitness.com">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Location / Address</label>
+              <input type="text" name="gym_address" id="settingsGymAddress" class="form-input" placeholder="e.g. 450 Broadway Ave, 2nd Floor">
+            </div>
+            <div class="form-group">
+              <label>Tagline / Motto</label>
+              <input type="text" name="gym_tagline" id="settingsGymTagline" class="form-input" placeholder="e.g. Strength & Health Club">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Gym Logo (optional)</label>
+            <input type="file" id="settingsGymLogo" class="form-input" accept="image/png,image/jpeg,image/webp,image/gif">
+            <small class="field-hint">Choose an image stored on this computer. Leave empty to use the initials badge.</small>
+            <div class="logo-upload-preview hidden" id="gymLogoUploadPreviewWrap">
+              <img id="gymLogoUploadPreview" alt="Selected gym logo preview">
+              <button type="button" class="btn btn-sm btn-outline" id="btnRemoveGymLogo" onclick="app.clearGymLogoSelection()">Remove logo</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btnCancelGymSettings" class="btn btn-outline" onclick="app.closeModal('modalGymSettings')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveGymSettings">Save & Apply Gym Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Send Client Notification & Alert -->
+  <div id="modalSendAlert" class="modal-overlay hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h3>Send Client Notification</h3>
+          <span class="badge badge-warning" id="alertModalTypeBadge">Expiring Soon</span>
+        </div>
+        <button class="modal-close" onclick="app.closeModal('modalSendAlert')">Close</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Recipient Card -->
+        <div class="alert-recipient-card">
+          <div class="recipient-col">
+            <span class="detail-label">Recipient</span>
+            <strong id="alertRecipientName" class="recipient-name">Marcus Vance</strong>
+          </div>
+          <div class="recipient-col">
+            <span class="detail-label">Phone</span>
+            <span id="alertRecipientPhone">555-0101</span>
+          </div>
+          <div class="recipient-col">
+            <span class="detail-label">Email</span>
+            <span id="alertRecipientEmail">marcus@example.com</span>
+          </div>
+          <div class="recipient-col">
+            <span class="detail-label">Sender</span>
+            <span id="alertSenderGymName" class="text-primary font-bold">Gymnast</span>
+          </div>
+        </div>
+
+        <!-- Alert Type Switcher -->
+        <div class="alert-type-switcher">
+          <label>Message Preset:</label>
+          <div class="filter-pills" id="alertTypePills">
+            <button type="button" class="pill active" data-type="expiring_soon" onclick="app.changeAlertType('expiring_soon')">Expiring Soon</button>
+            <button type="button" class="pill" data-type="expired" onclick="app.changeAlertType('expired')">Expired / Lapsed</button>
+            <button type="button" class="pill" data-type="unpaid" onclick="app.changeAlertType('unpaid')">Payment Pending</button>
+            <button type="button" class="pill" data-type="welcome" onclick="app.changeAlertType('welcome')">Welcome / Info</button>
+          </div>
+        </div>
+
+        <!-- Message Body -->
+        <div class="form-group" style="margin-top:12px;">
+          <label for="alertMessageTextarea">Message Content (Editable before sending):</label>
+          <textarea id="alertMessageTextarea" class="form-input alert-textarea" rows="5"></textarea>
+          <div class="text-muted" style="font-size:11px; margin-top:4px; text-align:right;" id="alertCharCount">0 characters</div>
+        </div>
+
+        <!-- Dispatch Channels -->
+        <div class="alert-actions-panel">
+          <button type="button" class="btn btn-whatsapp" id="btnSendWhatsApp" onclick="app.dispatchWhatsApp()">
+            Send via WhatsApp
+          </button>
+          <button type="button" class="btn btn-email" id="btnSendEmail" onclick="app.dispatchEmail()">
+            Send via Email
+          </button>
+          <button type="button" class="btn btn-outline" id="btnCopyAlert" onclick="app.copyAlertText()">
+            Copy Message
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="app.closeModal('modalSendAlert')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="sidebar.js"></script>
+  <script src="/vendor/gsap.min.js"></script>
+  <script src="card-nav.js"></script>
+  <script src="star-border.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

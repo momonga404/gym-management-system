@@ -20,20 +20,21 @@ db.exec(`
   DELETE FROM subscriptions;
   DELETE FROM classes;
   DELETE FROM members;
+  DELETE FROM settings;
 `);
 
 // Insert Members
 const members = [
-  { full_name: 'Marcus Vance', phone: '555-0101', email: 'marcus.v@example.com', emergency_contact: '555-9001 (Sarah - Wife)', notes: 'Loves morning workouts' },
-  { full_name: 'Elena Rostova', phone: '555-0102', email: 'elena.r@example.com', emergency_contact: '555-9002 (Alex - Brother)', notes: 'Recovering from knee sprain' },
-  { full_name: 'David Chen', phone: '555-0103', email: 'david.c@example.com', emergency_contact: '555-9003 (Mei - Mother)', notes: 'Powerlifter' },
-  { full_name: 'Sarah Jenkins', phone: '555-0104', email: 'sarah.j@example.com', emergency_contact: '555-9004 (Tom - Husband)', notes: 'Yoga enthusiast' },
-  { full_name: 'Tariq Al-Mansoor', phone: '555-0105', email: 'tariq.m@example.com', emergency_contact: '555-9005 (Zaid - Friend)', notes: 'Boxing program' },
-  { full_name: 'Chloe Bennett', phone: '555-0106', email: 'chloe.b@example.com', emergency_contact: '555-9006 (Linda - Mom)', notes: 'Student discount applied' },
-  { full_name: 'James Walker', phone: '555-0107', email: 'james.w@example.com', emergency_contact: '555-9007 (Emma - Partner)', notes: 'Works nearby, lunch session' },
-  { full_name: 'Fatima Zahra', phone: '555-0108', email: 'fatima.z@example.com', emergency_contact: '555-9008 (Kareem - Brother)', notes: 'Prefers evening spin classes' },
-  { full_name: 'Lucas Silva', phone: '555-0109', email: 'lucas.s@example.com', emergency_contact: '555-9009 (Ana - Sister)', notes: 'Trial visit last month' },
-  { full_name: 'Nadia Petrova', phone: '555-0110', email: 'nadia.p@example.com', emergency_contact: '555-9010 (Dmitri - Father)', notes: 'Interested in PT packages' },
+  { full_name: 'Marcus Vance', phone: '+254 700123401', email: 'marcus.v@example.com', emergency_contact: '+254 711123401 (Sarah - Wife)', notes: 'Loves morning workouts' },
+  { full_name: 'Elena Rostova', phone: '+254 700123402', email: 'elena.r@example.com', emergency_contact: '+254 711123402 (Alex - Brother)', notes: 'Recovering from knee sprain' },
+  { full_name: 'David Chen', phone: '+254 700123403', email: 'david.c@example.com', emergency_contact: '+254 711123403 (Mei - Mother)', notes: 'Powerlifter' },
+  { full_name: 'Sarah Jenkins', phone: '+254 700123404', email: 'sarah.j@example.com', emergency_contact: '+254 711123404 (Tom - Husband)', notes: 'Yoga enthusiast' },
+  { full_name: 'Tariq Al-Mansoor', phone: '+254 700123405', email: 'tariq.m@example.com', emergency_contact: '+254 711123405 (Zaid - Friend)', notes: 'Boxing program' },
+  { full_name: 'Chloe Bennett', phone: '+254 700123406', email: 'chloe.b@example.com', emergency_contact: '+254 711123406 (Linda - Mom)', notes: 'Student discount applied' },
+  { full_name: 'James Walker', phone: '+254 700123407', email: 'james.w@example.com', emergency_contact: '+254 711123407 (Emma - Partner)', notes: 'Works nearby, lunch session' },
+  { full_name: 'Fatima Zahra', phone: '+254 700123408', email: 'fatima.z@example.com', emergency_contact: '+254 711123408 (Kareem - Brother)', notes: 'Prefers evening spin classes' },
+  { full_name: 'Lucas Silva', phone: '+254 700123409', email: 'lucas.s@example.com', emergency_contact: '+254 711123409 (Ana - Sister)', notes: 'Trial visit last month' },
+  { full_name: 'Nadia Petrova', phone: '+254 700123410', email: 'nadia.p@example.com', emergency_contact: '+254 711123410 (Dmitri - Father)', notes: 'Interested in PT packages' },
 ];
 
 const insertMemberStmt = db.prepare(`
@@ -76,6 +77,9 @@ insertSubStmt.run(memberIds[6], 'Monthly All-Access', offsetDateString(-2), offs
 
 // 8. Fatima: Active 6-Month Pass (ends in 90 days)
 insertSubStmt.run(memberIds[7], '6-Month Unlimited', offsetDateString(-90), offsetDateString(90), 320.00, 'paid', 'Promo discount');
+
+// Keep seeded paid plans fully settled in the payment ledger.
+db.prepare(`UPDATE subscriptions SET amount_paid = price WHERE payment_status = 'paid'`).run();
 
 // (Lucas #9 and Nadia #10 have no subscriptions yet, for testing no-plan flow)
 
