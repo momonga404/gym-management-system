@@ -1768,18 +1768,18 @@ kbd {
 /* Reference-inspired dark front-desk workspace */
 :root {
   color-scheme: dark;
-  --bg-app: #121412;
-  --bg-surface: #1b1e1b;
-  --bg-surface-hover: #242824;
-  --bg-input: #151815;
-  --border: #2d322d;
-  --border-focus: #c6ef4b;
-  --text-primary: #f1f3ec;
-  --text-secondary: #b1b8ad;
-  --text-muted: #818a7f;
-  --primary: #b9e63f;
-  --primary-hover: #c9f45d;
-  --primary-glow: rgba(185, 230, 63, 0.18);
+  --bg-app: #111426;
+  --bg-surface: #1a1d31;
+  --bg-surface-hover: #20243a;
+  --bg-input: #15182a;
+  --border: #2b3048;
+  --border-focus: #ff6b72;
+  --text-primary: #f7f7fb;
+  --text-secondary: #c3c5d3;
+  --text-muted: #979aaa;
+  --primary: #ff626b;
+  --primary-hover: #ff7a80;
+  --primary-glow: rgba(255, 98, 107, 0.2);
   --success: #82c98a;
   --success-bg: rgba(130, 201, 138, 0.12);
   --success-border: rgba(130, 201, 138, 0.34);
@@ -1799,7 +1799,7 @@ kbd {
 }
 
 body {
-  background: #101210;
+  background: #111426;
   color: var(--text-primary);
   font-family: 'Lato', sans-serif;
 }
@@ -1811,15 +1811,15 @@ body {
   grid-template-columns: 214px minmax(0, 1fr);
   grid-template-rows: 78px minmax(0, 1fr);
   grid-template-areas: "nav top" "nav main";
-  background: #101210;
+  background: #111426;
 }
 
 .top-bar {
   grid-area: top;
   min-width: 0;
   padding: 12px 30px;
-  background: #191c19;
-  border-bottom: 1px solid #282c28;
+  background: #171a2d;
+  border-bottom: 1px solid #2b3048;
   backdrop-filter: none;
 }
 
@@ -1882,7 +1882,7 @@ body {
   border-right: 1px solid #282c28;
 }
 .nav-tabs::before {
-  content: 'WORKSPACE';
+  content: 'FRONT DESK';
   padding: 0 12px 12px;
   color: #778076;
   font-size: 9px;
